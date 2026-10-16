@@ -31,7 +31,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
 
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    last_login_at TIMESTAMP NULL
+    last_login_at TIMESTAMP NULL,
+
+    -- สิทธิ์แอดมิน (TRUE = เข้าหน้า admin จัดการบทเรียน/คลังได้)
+    is_admin      BOOLEAN NOT NULL DEFAULT FALSE
 ) ENGINE=InnoDB;
 
 
@@ -79,12 +82,39 @@ CREATE TABLE IF NOT EXISTS challenge_solves (
 
 
 -- --------------------------------------------------------------------------
+-- 4) lessons — บทเรียนในหน้า Learning Path (แอดมินเพิ่ม/แก้/ลบผ่านหน้า admin ได้)
+--    ย้ายจากที่เคย hardcode ใน frontend มาเก็บใน DB เพื่อให้แก้เนื้อหาได้โดยไม่ต้องแก้โค้ด
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lessons (
+    id            INT AUTO_INCREMENT PRIMARY KEY,
+    slug          VARCHAR(50)  NOT NULL UNIQUE,   -- ชื่อสั้นไม่ซ้ำ เช่น 'sqli'
+    title         VARCHAR(255) NOT NULL,
+    category      VARCHAR(50)  NOT NULL,          -- หมวด (frontend เอาไปเลือกสี/ไอคอน)
+    difficulty    VARCHAR(50),                    -- ข้อความ เช่น 'ง่าย'
+
+    what          TEXT,   -- มันคืออะไร (+ เปรียบเทียบ)
+    why           TEXT,   -- ทำไมถึงเกิด
+    how_steps     TEXT,   -- วิธีทำ (1 ขั้นตอนต่อ 1 บรรทัด)
+    payload       TEXT,   -- ตัวอย่าง payload (ไม่มีก็เว้นว่าง)
+    defend        TEXT,   -- ป้องกันยังไง
+
+    challenge_id  VARCHAR(50),        -- ลิงก์ไป lab (เว้นว่าง = บทปูพื้นฐาน)
+    sort_order    INT NOT NULL DEFAULT 0,  -- ลำดับการแสดง (น้อยขึ้นก่อน)
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+
+-- --------------------------------------------------------------------------
 -- ข้อมูลตัวอย่างสำหรับทดสอบ (seed) — ลบออกได้ตอนใช้งานจริง
 -- password_hash ด้านล่างคือ bcrypt ของคำว่า "test1234" (ไว้ทดสอบ login)
 -- --------------------------------------------------------------------------
-INSERT INTO users (username, email, password_hash) VALUES
-    ('testuser', 'test@example.com', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewiFUO8uJ.b8K3bC')
+-- password_hash นี้คือ bcrypt ของ "test1234" ที่ถูกต้อง (ตรวจแล้ว)
+INSERT INTO users (username, email, password_hash, is_admin) VALUES
+    ('testuser', 'test@example.com', '$2b$12$Vj5E5CIJb91AHNsvnV5TDOX3FI/U0DTnRVlv7.kZfQFr6FCTBJs02', TRUE)
 ON DUPLICATE KEY UPDATE username = username;
+
+-- ตั้ง testuser เป็น admin (เผื่อ row เดิมมีอยู่แล้ว ON DUPLICATE ด้านบนไม่แตะ is_admin)
+UPDATE users SET is_admin = TRUE WHERE username = 'testuser';
 
 -- ตัวอย่างการแก้ challenge สำเร็จของ testuser (ไว้ทดสอบ dashboard ให้มีตัวเลขจริง)
 -- แก้ 2 ด่าน: sqli-login (วันนี้), idor-files (เมื่อวาน)

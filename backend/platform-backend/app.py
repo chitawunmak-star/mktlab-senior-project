@@ -16,6 +16,7 @@ import dashboard
 import catalog
 import db
 import lab_client
+import lessons
 
 app = Flask(__name__)
 
@@ -63,6 +64,32 @@ def route_dashboard():
 def route_challenges():
     """รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก)"""
     return jsonify({"challenges": catalog.CHALLENGES}), 200
+
+
+# ----- Lessons (Learning Path) -----
+@app.route("/lessons", methods=["GET"])
+def route_lessons():
+    """บทเรียนทั้งหมด (public — หน้า Learning Path ใช้)"""
+    return lessons.get_lessons()
+
+
+# ----- Admin: จัดการบทเรียน (ต้องเป็น admin) -----
+@app.route("/admin/lessons", methods=["POST"])
+@auth.require_admin
+def route_admin_create_lesson():
+    return lessons.create_lesson()
+
+
+@app.route("/admin/lessons/<int:lesson_id>", methods=["PUT"])
+@auth.require_admin
+def route_admin_update_lesson(lesson_id):
+    return lessons.update_lesson(lesson_id)
+
+
+@app.route("/admin/lessons/<int:lesson_id>", methods=["DELETE"])
+@auth.require_admin
+def route_admin_delete_lesson(lesson_id):
+    return lessons.delete_lesson(lesson_id)
 
 
 # ==========================================================================

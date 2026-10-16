@@ -13,8 +13,9 @@
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8001";
 
-// ชื่อ key ที่ใช้เก็บ token ใน localStorage ของ browser
+// ชื่อ key ที่ใช้เก็บ token / ข้อมูล user ใน localStorage ของ browser
 const TOKEN_KEY = "mktlab_token";
+const USER_KEY = "mktlab_user";
 
 // --------------------------------------------------------------------------
 // จัดการ token (JWT) — เก็บ/อ่าน/ลบ ใน localStorage ของ browser
@@ -33,16 +34,44 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-/** ลบ token (ใช้ตอน logout) */
+/** ลบ token + ข้อมูล user (ใช้ตอน logout) */
 export function clearToken() {
   if (typeof window !== "undefined") {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
   }
 }
 
 /** เช็คว่า login อยู่ไหม (มี token หรือยัง) */
 export function isLoggedIn(): boolean {
   return getToken() !== null;
+}
+
+/** เก็บข้อมูล user หลัง login/register (ไว้ให้ frontend เช็ค is_admin ฯลฯ) */
+export function saveUser(user: User) {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** อ่านข้อมูล user ที่เก็บไว้ (null ถ้ายังไม่ login) */
+export function getUser(): User | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** เช็คว่า user ปัจจุบันเป็น admin ไหม */
+export function isAdmin(): boolean {
+  return getUser()?.is_admin === true;
 }
 
 // --------------------------------------------------------------------------
@@ -101,8 +130,25 @@ export type User = {
   id: number;
   username: string;
   email: string;
+  is_admin?: boolean;
   created_at?: string;
   last_login_at?: string | null;
+};
+
+// บทเรียนในหน้า Learning Path (มาจาก backend /lessons)
+export type Lesson = {
+  id: number;
+  slug: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  what: string;
+  why: string;
+  how: string[];
+  payload: string;
+  defend: string;
+  challenge_id: string | null;
+  sort_order: number;
 };
 
 export type AuthResponse = {
@@ -171,6 +217,7 @@ export async function apiLogin(
     body: { username, password },
   });
   saveToken(data.token); // login ผ่าน -> เก็บ token ให้อัตโนมัติ
+  saveUser(data.user); // เก็บข้อมูล user (รวม is_admin)
   return data;
 }
 
@@ -185,6 +232,7 @@ export async function apiRegister(
     body: { username, email, password },
   });
   saveToken(data.token); // สมัครผ่าน -> login ให้เลย (เก็บ token)
+  saveUser(data.user); // เก็บข้อมูล user
   return data;
 }
 
@@ -232,6 +280,63 @@ export async function apiStopLab(
 ): Promise<{ status: string }> {
   return apiFetch<{ status: string }>(`/labs/${containerId}/stop`, {
     method: "POST",
+    auth: true,
+  });
+}
+
+// --------------------------------------------------------------------------
+// Lessons (Learning Path) + Admin CRUD
+// --------------------------------------------------------------------------
+
+// ข้อมูลที่ฟอร์ม admin ส่งไปสร้าง/แก้บทเรียน (how = textarea 1 ขั้นตอนต่อบรรทัด)
+export type LessonInput = {
+  slug: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  what: string;
+  why: string;
+  how: string;
+  payload: string;
+  defend: string;
+  challenge_id: string;
+  sort_order: number;
+};
+
+/** GET /lessons — บทเรียนทั้งหมด (ไม่ต้อง login) */
+export async function apiLessons(): Promise<{ lessons: Lesson[] }> {
+  return apiFetch<{ lessons: Lesson[] }>("/lessons");
+}
+
+/** POST /admin/lessons — เพิ่มบทเรียน (ต้องเป็น admin) */
+export async function apiAdminCreateLesson(
+  input: LessonInput
+): Promise<{ message: string; id: number }> {
+  return apiFetch<{ message: string; id: number }>("/admin/lessons", {
+    method: "POST",
+    auth: true,
+    body: input,
+  });
+}
+
+/** PUT /admin/lessons/:id — แก้บทเรียน (ต้องเป็น admin) */
+export async function apiAdminUpdateLesson(
+  id: number,
+  input: LessonInput
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/lessons/${id}`, {
+    method: "PUT",
+    auth: true,
+    body: input,
+  });
+}
+
+/** DELETE /admin/lessons/:id — ลบบทเรียน (ต้องเป็น admin) */
+export async function apiAdminDeleteLesson(
+  id: number
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/lessons/${id}`, {
+    method: "DELETE",
     auth: true,
   });
 }

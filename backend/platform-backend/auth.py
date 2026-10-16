@@ -44,11 +44,12 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def make_token(user_id: int, username: str) -> str:
+def make_token(user_id: int, username: str, is_admin: bool = False) -> str:
     """สร้าง JWT ให้ user หลัง login สำเร็จ"""
     payload = {
         "user_id": user_id,
         "username": username,
+        "is_admin": bool(is_admin),   # ใส่สิทธิ์ admin ลง token เลย (frontend เอาไปเช็คได้)
         "exp": datetime.datetime.utcnow() + datetime.timedelta(hours=JWT_EXPIRE_HOURS),
         "iat": datetime.datetime.utcnow(),
     }
@@ -78,6 +79,26 @@ def require_auth(f):
         if not payload:
             return jsonify({"error": "token ไม่ถูกต้องหรือหมดอายุ"}), 401
         # แนบข้อมูล user ให้ endpoint ใช้ต่อ
+        request.user = payload
+        return f(*args, **kwargs)
+    return wrapper
+
+
+def require_admin(f):
+    """
+    decorator กั้น endpoint ที่ต้องเป็น admin เท่านั้น
+    (เช่น เพิ่ม/แก้/ลบบทเรียนในหน้า admin)
+    """
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        header = request.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            return jsonify({"error": "ต้อง login ก่อน (ไม่มี token)"}), 401
+        payload = decode_token(header[7:])
+        if not payload:
+            return jsonify({"error": "token ไม่ถูกต้องหรือหมดอายุ"}), 401
+        if not payload.get("is_admin"):
+            return jsonify({"error": "ต้องเป็นผู้ดูแลระบบ (admin) เท่านั้น"}), 403
         request.user = payload
         return f(*args, **kwargs)
     return wrapper
@@ -118,11 +139,12 @@ def register():
         (username, email, hash_password(password)),
     )
 
-    token = make_token(user_id, username)
+    # user ที่สมัครใหม่เป็นผู้ใช้ธรรมดาเสมอ (is_admin = False)
+    token = make_token(user_id, username, False)
     return jsonify({
         "message": "สมัครสมาชิกสำเร็จ",
         "token": token,
-        "user": {"id": user_id, "username": username, "email": email},
+        "user": {"id": user_id, "username": username, "email": email, "is_admin": False},
     }), 201
 
 
@@ -140,7 +162,7 @@ def login():
 
     # หา user ด้วย username หรือ email
     user = db.query_one(
-        "SELECT id, username, email, password_hash FROM users WHERE username = %s OR email = %s",
+        "SELECT id, username, email, password_hash, is_admin FROM users WHERE username = %s OR email = %s",
         (identifier, identifier.lower()),
     )
 
@@ -151,11 +173,17 @@ def login():
     # อัปเดตเวลา login ล่าสุด
     db.execute("UPDATE users SET last_login_at = NOW() WHERE id = %s", (user["id"],))
 
-    token = make_token(user["id"], user["username"])
+    is_admin = bool(user.get("is_admin"))
+    token = make_token(user["id"], user["username"], is_admin)
     return jsonify({
         "message": "เข้าสู่ระบบสำเร็จ",
         "token": token,
-        "user": {"id": user["id"], "username": user["username"], "email": user["email"]},
+        "user": {
+            "id": user["id"],
+            "username": user["username"],
+            "email": user["email"],
+            "is_admin": is_admin,
+        },
     }), 200
 
 
@@ -166,7 +194,7 @@ def me():
     """
     uid = request.user["user_id"]
     user = db.query_one(
-        "SELECT id, username, email, created_at, last_login_at FROM users WHERE id = %s",
+        "SELECT id, username, email, created_at, last_login_at, is_admin FROM users WHERE id = %s",
         (uid,),
     )
     if not user:
@@ -175,4 +203,5 @@ def me():
     for k in ("created_at", "last_login_at"):
         if user.get(k):
             user[k] = user[k].isoformat()
+    user["is_admin"] = bool(user.get("is_admin"))
     return jsonify({"user": user}), 200

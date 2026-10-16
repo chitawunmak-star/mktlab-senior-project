@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -11,10 +12,11 @@ import {
   Settings,
   LogOut,
   User,
+  Shield,
 } from "lucide-react";
 import Logo from "./Logo";
 import { SVG_ASSETS } from "@/lib/assets";
-import { clearToken } from "@/lib/api";
+import { clearToken, isAdmin } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -30,6 +32,12 @@ export default function Navbar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+
+  // เช็ค admin หลัง mount (isAdmin อ่าน localStorage ได้เฉพาะฝั่ง browser)
+  const [showAdmin, setShowAdmin] = useState(false);
+  useEffect(() => {
+    setShowAdmin(isAdmin());
+  }, [pathname]);
 
   // หาหน้าปัจจุบันเพื่อแสดงใน Breadcrumbs
   const currentNav =
@@ -76,6 +84,21 @@ export default function Navbar({
                 </Link>
               );
             })}
+
+            {/* ลิงก์ Admin — โชว์เฉพาะผู้ดูแลระบบ */}
+            {showAdmin && (
+              <Link
+                href="/admin"
+                className={`inline-flex items-center gap-1.5 text-[15px] font-bold transition-colors ${
+                  pathname.startsWith("/admin")
+                    ? "text-[#FFB020]"
+                    : "text-[#FFB020]/80 hover:text-[#FFB020]"
+                }`}
+              >
+                <Shield className="w-4 h-4" />
+                Admin
+              </Link>
+            )}
           </nav>
 
           {/* Avatar Rounded + Click Popup (เอา dropdown-hover ออก) */}
