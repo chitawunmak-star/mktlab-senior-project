@@ -12,6 +12,8 @@ import os
 from flask import Flask, jsonify, request
 
 import auth
+import dashboard
+import catalog
 
 app = Flask(__name__)
 
@@ -45,6 +47,20 @@ def route_login():
 @auth.require_auth
 def route_me():
     return auth.me()
+
+
+# ----- Dashboard -----
+@app.route("/dashboard", methods=["GET"])
+@auth.require_auth
+def route_dashboard():
+    return dashboard.get_dashboard()
+
+
+# ----- Challenge list (เผื่อหน้า challenges ใช้) -----
+@app.route("/challenges", methods=["GET"])
+def route_challenges():
+    """รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก)"""
+    return jsonify({"challenges": catalog.CHALLENGES}), 200
 
 
 if __name__ == "__main__":

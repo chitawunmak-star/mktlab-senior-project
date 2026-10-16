@@ -73,7 +73,45 @@ Header: Authorization: Bearer <token>
 
 ---
 
-## 3. Challenge API (Platform backend :8001) — 🚧 ยังไม่ทำ (วางแผนไว้)
+## 2.5 Dashboard API (Platform backend :8001) — พร้อมใช้แล้ว ✅
+
+### GET /dashboard  (ต้อง login)
+ข้อมูลสรุปทั้งหมดของหน้า dashboard ใน request เดียว (แทน mock ใน frontend)
+```
+Header: Authorization: Bearer <token>
+```
+```jsonc
+// response 200
+{
+  "user": { "username": "NEWBIE01" },
+  "stats": {
+    "solved_count": 2,          // ด่านที่ผ่านทั้งหมด
+    "categories_cleared": 2,    // หมวดที่เคลียร์ครบ
+    "categories_total": 5,      // หมวดทั้งหมด -> โชว์ "2/5"
+    "last_active": "2026-10-16",// วันใช้งานล่าสุด (null ถ้ายังไม่เคยเล่น)
+    "streak_days": 2            // เล่นต่อเนื่องกี่วัน
+  },
+  "recent_challenges": [        // คลังด่าน - แท็บ "ล่าสุด"
+    { "id": "sqli-login", "title": "...", "description": "...",
+      "category": "SQL Injection", "solved_at": "..." }
+  ],
+  "saved_challenges": []        // แท็บ "บันทึก" (ยังไม่มีระบบ bookmark - future)
+}
+```
+
+### GET /challenges  (ไม่ต้อง login)
+รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก backend)
+```jsonc
+// response 200
+{ "challenges": [
+  { "id": "sqli-login", "title": "...", "category": "SQL Injection",
+    "difficulty": 1, "description": "...", "available": true }
+] }
+```
+
+---
+
+## 3. Challenge API เพิ่มเติม (Platform backend :8001) — 🚧 ยังไม่ทำ (วางแผนไว้)
 
 ### GET /challenges
 ดึงรายการ challenge ทั้งหมด (แทน mock ใน `lib/challenges.ts`)

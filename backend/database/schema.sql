@@ -85,3 +85,13 @@ CREATE TABLE IF NOT EXISTS challenge_solves (
 INSERT INTO users (username, email, password_hash) VALUES
     ('testuser', 'test@example.com', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewiFUO8uJ.b8K3bC')
 ON DUPLICATE KEY UPDATE username = username;
+
+-- ตัวอย่างการแก้ challenge สำเร็จของ testuser (ไว้ทดสอบ dashboard ให้มีตัวเลขจริง)
+-- แก้ 2 ด่าน: sqli-login (วันนี้), idor-files (เมื่อวาน)
+INSERT INTO challenge_solves (user_id, challenge_id, solved_at)
+SELECT u.id, 'sqli-login', NOW() FROM users u WHERE u.username = 'testuser'
+ON DUPLICATE KEY UPDATE solved_at = solved_at;
+
+INSERT INTO challenge_solves (user_id, challenge_id, solved_at)
+SELECT u.id, 'idor-files', NOW() - INTERVAL 1 DAY FROM users u WHERE u.username = 'testuser'
+ON DUPLICATE KEY UPDATE solved_at = solved_at;
