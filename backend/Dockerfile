@@ -21,11 +21,20 @@ FROM python:3.12-slim AS builder
 #   gcc เพียวๆ บน debian-slim ไม่มี header ของ C standard library (stdlib.h, stdio.h)
 #   header พวกนี้มากับ package libc6-dev — ขาดไปจะคอมไพล์ไม่ผ่าน
 #   (libc6-dev อยู่แค่ใน builder stage นี้เท่านั้น ไม่ติดไป final image)
-RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc libc6-dev wget ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY challenges/suid-privesc/src/sysinfo.c /build/sysinfo.c
 RUN gcc -o /build/sysinfo /build/sysinfo.c
+
+# ----- ดาวน์โหลด ttyd (static binary) สำหรับ terminal ในเว็บ -----
+# ttyd = โปรแกรมเล็กๆ ที่เสิร์ฟ shell ผ่าน WebSocket (ข้างในเป็น xterm.js)
+# โหลดเป็น binary สำเร็จรูปในสเตจ builder นี้ แล้วค่อยก๊อปเข้า final image
+# -> final image ไม่มี wget/compiler ติดไป (ปลอดภัยกว่า)
+RUN wget -qO /build/ttyd \
+      https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 \
+    && chmod +x /build/ttyd
 
 
 # ---------- Stage 2: Final image (ไม่มี compiler) ----------
@@ -68,6 +77,10 @@ RUN echo "FLAG{suid_p4th_hij4ck_pr1v_3sc_s0_3asy}" > /root/flag.txt \
 RUN sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config \
     && sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
 
+# --- ติดตั้ง ttyd (terminal ในเว็บ) จาก builder stage ---
+COPY --from=builder /build/ttyd /usr/local/bin/ttyd
+RUN chmod +x /usr/local/bin/ttyd
+
 # --- ติดตั้ง config ของ supervisord ---
 COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
@@ -75,7 +88,7 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-EXPOSE 5000 22
+EXPOSE 5000 22 7681
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz', timeout=2)" || exit 1

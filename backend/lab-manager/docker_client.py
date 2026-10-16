@@ -139,7 +139,8 @@ class LabManager:
                 # ----- เปิด port แบบสุ่มบน host -----
                 # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
                 # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
-                ports={"5000/tcp": None, "22/tcp": None},
+                #   5000 = เว็บ challenge, 22 = SSH, 7681 = terminal ในเว็บ (ttyd)
+                ports={"5000/tcp": None, "22/tcp": None, "7681/tcp": None},
 
                 # ----- จำกัดทรัพยากร (กัน resource exhaustion) -----
                 mem_limit="256m",
@@ -218,6 +219,8 @@ class LabManager:
             result["web"] = int(port_map["5000/tcp"][0]["HostPort"])
         if port_map.get("22/tcp"):
             result["ssh"] = int(port_map["22/tcp"][0]["HostPort"])
+        if port_map.get("7681/tcp"):
+            result["term"] = int(port_map["7681/tcp"][0]["HostPort"])
         return result
 
     def _remove_network(self, net_name: str):

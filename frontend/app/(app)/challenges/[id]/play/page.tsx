@@ -12,6 +12,7 @@ import {
   X,
   Loader2,
   ArrowLeft,
+  RefreshCw,
 } from "lucide-react";
 import {
   apiStartLab,
@@ -38,6 +39,10 @@ export default function PlayPage() {
   const [solved, setSolved] = useState(false);
   const [stopping, setStopping] = useState(false);
 
+  // terminal ในเว็บ: หน่วงก่อนโหลด (ให้ ttyd พร้อม) + key ไว้สั่งรีโหลด iframe
+  const [showTerm, setShowTerm] = useState(false);
+  const [termKey, setTermKey] = useState(0);
+
   // กันไม่ให้สร้าง lab ซ้ำ (React dev mode เรียก effect 2 ครั้ง)
   const startedRef = useRef(false);
 
@@ -58,6 +63,13 @@ export default function PlayPage() {
       )
       .finally(() => setStarting(false));
   }, [challengeId, router]);
+
+  // พอได้ข้อมูล lab แล้ว หน่วง 2.5 วิ ค่อยโหลด terminal (ให้ ttyd ข้างใน container พร้อมก่อน)
+  useEffect(() => {
+    if (!conn?.term_url) return;
+    const t = setTimeout(() => setShowTerm(true), 2500);
+    return () => clearTimeout(t);
+  }, [conn]);
 
   async function handleSubmitFlag(e: React.FormEvent) {
     e.preventDefault();
@@ -151,6 +163,44 @@ export default function PlayPage() {
           ช่องทางเข้าเป้าหมาย
         </h2>
 
+        {/* Terminal ในเว็บ (ttyd) — เล่นได้เลยไม่ต้องเปิดโปรแกรมเอง */}
+        {conn.term_url && (
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 text-[#FFB020] font-bold text-sm">
+                <TerminalSquare className="w-4 h-4" />
+                Terminal (เข้าในฐานะผู้ใช้ player — คลิกในกรอบแล้วพิมพ์ได้เลย)
+              </div>
+              {/* ปุ่มโหลดใหม่ เผื่อ terminal ว่าง (ttyd ยังไม่พร้อมตอนโหลดครั้งแรก) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTerm(true);
+                  setTermKey((k) => k + 1);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020] cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                โหลด Terminal ใหม่
+              </button>
+            </div>
+
+            {showTerm ? (
+              <iframe
+                key={termKey}
+                src={conn.term_url}
+                title="Lab Terminal"
+                className="w-full h-[420px] rounded-xl border border-[#1C1A16] bg-black"
+              />
+            ) : (
+              <div className="w-full h-[420px] rounded-xl border border-[#1C1A16] bg-black flex flex-col items-center justify-center gap-2 text-[#F2F4F1]/70">
+                <Loader2 className="w-6 h-6 animate-spin text-[#0B7A72]" />
+                <span className="text-sm font-bold">กำลังเตรียม Terminal...</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* เว็บเป้าหมาย (ถ้าด่านนี้มีหน้าเว็บ) */}
         {conn.web_url && (
           <a
@@ -183,9 +233,9 @@ export default function PlayPage() {
           </div>
         )}
 
-        {/* note: terminal ในเว็บไว้เฟสหน้า */}
+        {/* ข้อความช่วยเหลือเล็กน้อย */}
         <p className="text-xs text-[#F2F4F1]/50 mt-4">
-          * Terminal ในหน้าเว็บ (ไม่ต้องเปิดโปรแกรมเอง) จะเพิ่มในเวอร์ชันถัดไป
+          * ใช้ Terminal ด้านบนเล่นได้เลย หรือจะเข้าผ่าน SSH ในเครื่องตัวเองก็ได้
         </p>
       </div>
 

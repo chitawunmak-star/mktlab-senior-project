@@ -144,8 +144,9 @@ export type LabConnection = {
   challenge_id: string;
   container_id: string;
   host: string;
-  ports: { web?: number; ssh?: number };
+  ports: { web?: number; ssh?: number; term?: number };
   web_url: string | null;
+  term_url: string | null;
   ssh_user: string | null;
   ssh_password: string | null;
 };

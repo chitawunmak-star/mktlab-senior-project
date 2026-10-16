@@ -90,6 +90,7 @@ def route_start_lab(cid):
 
     ports = lab.get("ports", {})
     web_port = ports.get("web")
+    term_port = ports.get("term")
     # host ตอน dev คือ localhost (ตอนขึ้น server จริงค่อยเปลี่ยนเป็นโดเมน)
     host = os.environ.get("LAB_PUBLIC_HOST", "localhost")
 
@@ -100,6 +101,7 @@ def route_start_lab(cid):
         "host": host,
         "ports": ports,
         "web_url": f"http://{host}:{web_port}" if web_port else None,
+        "term_url": f"http://{host}:{term_port}" if term_port else None,
         "ssh_user": lab.get("ssh_user"),
         "ssh_password": lab.get("ssh_password"),
     }), 201
