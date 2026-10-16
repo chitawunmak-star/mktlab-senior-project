@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LogIn } from "lucide-react";
 import Logo from "@/components/Logo";
 import AuthCard from "@/components/AuthCard";
 import { SVG_ASSETS } from "@/lib/assets";
@@ -27,9 +27,8 @@ export default function LoginPage() {
         className="pointer-events-none select-none absolute inset-0 w-full h-full object-contain max-w-[1100px] mx-auto opacity-90"
       />
 
-      {/* โลโก้ด้านบนการ์ด (คลิกกลับหน้า Home ได้) */}
       <div className="relative z-10 mb-7">
-        <Logo darkText className="text-4xl md:text-5xl" />
+        <Logo darkText clickable={false} className="text-4xl md:text-5xl" />
       </div>
 
       {/* การ์ดฟอร์ม Login */}
@@ -59,12 +58,12 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16] cursor-pointer"
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" />
+                  <EyeOff className="w-5 h-5" />
                 ) : (
-                  <Eye className="w-4 h-4" />
+                  <Eye className="w-5 h-5" />
                 )}
               </button>
             </div>
@@ -80,8 +79,9 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-12 rounded-md mx-auto transition-colors cursor-pointer"
+              className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-12 rounded-md mx-auto transition-colors cursor-pointer inline-flex items-center gap-1"
             >
+              <LogIn className="w-5 h-5" />
               เข้าสู่ระบบ
             </button>
           </form>

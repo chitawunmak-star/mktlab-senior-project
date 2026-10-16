@@ -52,7 +52,7 @@ export default function SideBarmain({
       <div className="navbar bg-[#31302E] text-[#F2F4F1] px-6 lg:px-12 min-h-[72px] flex justify-between items-center">
         {/* Left: Logo (คลิกกลับหน้า Home) */}
         <div className="navbar-start w-auto">
-          <Logo className="text-2xl md:text-[28px]" />
+          <Logo className="font-semibold text-2xl md:text-[28px]" />
         </div>
 
         {/* Right: Menu Links + Avatar Click Popup */}

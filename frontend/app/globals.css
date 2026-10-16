@@ -38,13 +38,13 @@
   --color-cyan: #0b7a72;
   --color-danger: #842e2e;
 
-  /* ใช้ Space Mono ทั้งตัวงาน */
-  --font-mono: var(--font-space-mono), "Space Mono", monospace;
-  --font-mono_h: var(--font-space-mono), "Space Mono", monospace;
-  --font-mono_c: var(--font-space-mono), "Space Mono", monospace;
-  --font-sans: var(--font-space-mono), "Space Mono", monospace;
+  /* ให้เช็คตัวอักษรจาก Space Mono ก่อน ถ้าเป็นภาษาไทยให้ดึง Noto Sans Thai มาใช้ทันที */
+  --font-mono: var(--font-space-mono), var(--font-noto-thai), monospace;
+  --font-mono_h: var(--font-space-mono), var(--font-noto-thai), monospace;
+  --font-mono_c: var(--font-space-mono), var(--font-noto-thai), monospace;
+  --font-sans: var(--font-space-mono), var(--font-noto-thai), sans-serif;
 
-  --animate-blink: blink 1.1s step-end infinite;
+  --animate-blink: blink 1.5s step-end infinite;
 }
 
 @keyframes blink {
@@ -60,5 +60,5 @@
 body {
   background-color: #f2f4f1;
   color: #1c1a16;
-  font-family: var(--font-space-mono), "Space Mono", monospace;
+  font-family: var(--font-space-mono), var(--font-noto-thai), monospace;
 }

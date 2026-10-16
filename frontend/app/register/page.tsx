@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, X } from "lucide-react";
+import { Eye, EyeOff, X, UserRoundPlus } from "lucide-react";
 import Logo from "@/components/Logo";
 import AuthCard from "@/components/AuthCard";
 import { SVG_ASSETS } from "@/lib/assets";
@@ -28,9 +28,8 @@ export default function SignUp() {
 
   return (
     <div className="min-h-screen bg-[#F2F4F1] flex flex-col items-center justify-center px-6 py-10">
-      {/* โลโก้ด้านบนสุด */}
       <div className="mb-8">
-        <Logo darkText className="text-4xl md:text-5xl" />
+        <Logo darkText clickable={false} className="text-4xl md:text-5xl" />
       </div>
 
       {/* คอนเทนเนอร์ 2 คอลัมน์: ซ้ายการ์ดสมัครสมาชิก / ขวารูปอ่านหนังสือพิมพ์ */}
@@ -48,7 +47,6 @@ export default function SignUp() {
                 placeholder="newbie01"
                 className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/60 rounded-md px-3.5 py-2.5 text-sm font-bold mb-4 outline-none focus:ring-2 focus:ring-[#0B7A72]"
               />
-
               <label className="block text-xs font-bold text-[#F2F4F1] mb-1.5">
                 E-mail
               </label>
@@ -59,7 +57,6 @@ export default function SignUp() {
                 placeholder="newbie01@example.com"
                 className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/60 rounded-md px-3.5 py-2.5 text-sm font-bold mb-4 outline-none focus:ring-2 focus:ring-[#0B7A72]"
               />
-
               <label className="block text-xs font-bold text-[#F2F4F1] mb-1.5">
                 Password
               </label>
@@ -73,16 +70,15 @@ export default function SignUp() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16] cursor-pointer"
                 >
                   {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
+                    <EyeOff className="w-5 h-5" />
                   ) : (
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-5 h-5" />
                   )}
                 </button>
               </div>
-
               <label className="block text-xs font-bold text-[#F2F4F1] mb-1.5">
                 Confirmpassword
               </label>
@@ -96,26 +92,27 @@ export default function SignUp() {
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#31302E] hover:text-[#1C1A16] cursor-pointer"
                 >
                   {showConfirmPassword ? (
-                    <EyeOff className="w-4 h-4" />
+                    <EyeOff className="w-5 h-5" />
                   ) : (
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-5 h-5" />
                   )}
                 </button>
               </div>
-
+              {/* โชว์ข้อความผิดพลาด */}
               {error && (
                 <div className="text-xs text-[#FFB020] font-bold mb-3 flex items-center gap-1.5">
-                  <X className="w-4 h-4" /> {error}
+                  <X className="w-5 h-5" /> {error}
                 </div>
               )}
 
               <button
                 type="submit"
-                className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-12 rounded-md mx-auto mt-4 transition-colors cursor-pointer"
+                className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-10 rounded-md mx-auto mt-4 transition-colors cursor-pointer inline-flex items-center gap-1"
               >
+                <UserRoundPlus className="w-5 h-5" />
                 สมัครสมาชิก
               </button>
             </form>
