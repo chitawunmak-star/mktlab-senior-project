@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Target, Zap, Lock } from "lucide-react";
 import { apiChallenges, type ChallengeMeta } from "@/lib/api";
 
@@ -24,6 +25,7 @@ const DIFF_LABEL: Record<number, string> = {
 };
 
 export default function ChallengesPage() {
+  const router = useRouter();
   const [challenges, setChallenges] = useState<ChallengeMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -101,6 +103,7 @@ export default function ChallengesPage() {
               {c.available ? (
                 <button
                   type="button"
+                  onClick={() => router.push(`/challenges/${c.id}/play`)}
                   className="mt-1 inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 rounded-lg transition-colors cursor-pointer"
                 >
                   <Target className="w-4 h-4" />

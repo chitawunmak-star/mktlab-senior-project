@@ -14,6 +14,8 @@ from flask import Flask, jsonify, request
 import auth
 import dashboard
 import catalog
+import db
+import lab_client
 
 app = Flask(__name__)
 
@@ -61,6 +63,89 @@ def route_dashboard():
 def route_challenges():
     """รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก)"""
     return jsonify({"challenges": catalog.CHALLENGES}), 200
+
+
+# ==========================================================================
+# Lab — เริ่มเล่น / ส่ง flag / หยุด lab
+# frontend คุยกับ endpoint พวกนี้ แล้ว Platform ไปเรียก Lab Manager ให้
+# ==========================================================================
+
+
+@app.route("/challenges/<cid>/start", methods=["POST"])
+@auth.require_auth
+def route_start_lab(cid):
+    """สร้าง lab ใหม่ให้ user ที่ login อยู่ แล้วคืนข้อมูลเชื่อมต่อ (ไม่ส่ง flag)"""
+    meta = catalog.get(cid)
+    if not meta:
+        return jsonify({"error": "ไม่พบ challenge นี้"}), 404
+    if not meta.get("available"):
+        return jsonify({"error": "challenge นี้ยังไม่เปิดให้เล่น"}), 400
+
+    user_id = request.user["user_id"]
+    try:
+        lab = lab_client.start_lab(cid, user_id)
+    except lab_client.LabError as e:
+        # 502 = Platform ติดต่อ Lab Manager แล้วมีปัญหา
+        return jsonify({"error": str(e)}), 502
+
+    ports = lab.get("ports", {})
+    web_port = ports.get("web")
+    # host ตอน dev คือ localhost (ตอนขึ้น server จริงค่อยเปลี่ยนเป็นโดเมน)
+    host = os.environ.get("LAB_PUBLIC_HOST", "localhost")
+
+    # *** สำคัญ: ไม่ส่ง flag กลับไปที่ frontend เด็ดขาด ***
+    return jsonify({
+        "challenge_id": cid,
+        "container_id": lab.get("container_id"),
+        "host": host,
+        "ports": ports,
+        "web_url": f"http://{host}:{web_port}" if web_port else None,
+        "ssh_user": lab.get("ssh_user"),
+        "ssh_password": lab.get("ssh_password"),
+    }), 201
+
+
+@app.route("/challenges/<cid>/submit-flag", methods=["POST"])
+@auth.require_auth
+def route_submit_flag(cid):
+    """ตรวจ flag ที่ user ส่งมา ถ้าถูก -> บันทึกว่าแก้ challenge นี้สำเร็จ"""
+    meta = catalog.get(cid)
+    if not meta:
+        return jsonify({"error": "ไม่พบ challenge นี้"}), 404
+
+    body = request.get_json(silent=True) or {}
+    container_id = (body.get("container_id") or "").strip()
+    flag = (body.get("flag") or "").strip()
+    if not container_id or not flag:
+        return jsonify({"error": "ต้องส่ง container_id และ flag"}), 400
+
+    try:
+        correct = lab_client.verify_flag(container_id, flag)
+    except lab_client.LabError as e:
+        return jsonify({"error": str(e)}), 502
+
+    if not correct:
+        return jsonify({"correct": False, "message": "flag ไม่ถูกต้อง ลองใหม่"}), 200
+
+    # flag ถูก -> บันทึก solve (ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม, เก็บเวลาแรก)
+    user_id = request.user["user_id"]
+    db.execute(
+        "INSERT INTO challenge_solves (user_id, challenge_id) VALUES (%s, %s) "
+        "ON DUPLICATE KEY UPDATE solved_at = solved_at",
+        (user_id, cid),
+    )
+    return jsonify({"correct": True, "points": 100, "message": "ยินดีด้วย! แก้สำเร็จ"}), 200
+
+
+@app.route("/labs/<container_id>/stop", methods=["POST"])
+@auth.require_auth
+def route_stop_lab(container_id):
+    """หยุด + ลบ lab (ตอน user กดจบ หรือออกจากหน้า play)"""
+    try:
+        lab_client.stop_lab(container_id)
+    except lab_client.LabError as e:
+        return jsonify({"error": str(e)}), 502
+    return jsonify({"status": "stopped", "container_id": container_id}), 200
 
 
 if __name__ == "__main__":

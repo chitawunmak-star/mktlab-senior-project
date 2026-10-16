@@ -139,6 +139,23 @@ export type ChallengeMeta = {
   available: boolean;
 };
 
+// ข้อมูลเชื่อมต่อ lab ที่ backend ส่งกลับตอนกด "เริ่มเล่น"
+export type LabConnection = {
+  challenge_id: string;
+  container_id: string;
+  host: string;
+  ports: { web?: number; ssh?: number };
+  web_url: string | null;
+  ssh_user: string | null;
+  ssh_password: string | null;
+};
+
+export type FlagResult = {
+  correct: boolean;
+  message?: string;
+  points?: number;
+};
+
 // --------------------------------------------------------------------------
 // ฟังก์ชันเรียก API แต่ละอัน (หน้าเว็บเรียกพวกนี้)
 // --------------------------------------------------------------------------
@@ -183,4 +200,37 @@ export async function apiDashboard(): Promise<DashboardData> {
 /** GET /challenges — รายการ challenge ทั้งหมด (ไม่ต้อง login) */
 export async function apiChallenges(): Promise<{ challenges: ChallengeMeta[] }> {
   return apiFetch<{ challenges: ChallengeMeta[] }>("/challenges");
+}
+
+/** POST /challenges/:id/start — เริ่มเล่น (สร้าง lab) คืนข้อมูลเชื่อมต่อ (ต้อง login) */
+export async function apiStartLab(
+  challengeId: string
+): Promise<LabConnection> {
+  return apiFetch<LabConnection>(`/challenges/${challengeId}/start`, {
+    method: "POST",
+    auth: true,
+  });
+}
+
+/** POST /challenges/:id/submit-flag — ส่ง flag ไปตรวจ (ต้อง login) */
+export async function apiSubmitFlag(
+  challengeId: string,
+  containerId: string,
+  flag: string
+): Promise<FlagResult> {
+  return apiFetch<FlagResult>(`/challenges/${challengeId}/submit-flag`, {
+    method: "POST",
+    auth: true,
+    body: { container_id: containerId, flag },
+  });
+}
+
+/** POST /labs/:containerId/stop — จบ lab (ต้อง login) */
+export async function apiStopLab(
+  containerId: string
+): Promise<{ status: string }> {
+  return apiFetch<{ status: string }>(`/labs/${containerId}/stop`, {
+    method: "POST",
+    auth: true,
+  });
 }
