@@ -1,0 +1,324 @@
+"""
+docker_client.py — ชั้นที่ห่อ (wrap) การคุย Docker Engine API ไว้ในที่เดียว
+
+ทำไมต้องมีไฟล์นี้แยก:
+  - เราอยากให้โค้ดส่วนอื่น (API, Flask ฯลฯ) เรียกใช้ง่ายๆ เช่น
+      mgr.start_lab("sqli-login", user_id="u123")
+    โดยไม่ต้องรู้รายละเอียดยิบย่อยของ Docker ว่าต้องตั้ง flag/ports/limits ยังไง
+  - ถ้าวันหน้าอยากเปลี่ยนจาก docker-py ไปเป็นอย่างอื่น ก็แก้แค่ไฟล์นี้ไฟล์เดียว
+
+ความปลอดภัยที่ฝังไว้ตั้งแต่ชั้นนี้ (สำคัญมากสำหรับโปรเจคด้านความปลอดภัย):
+  - ทุก container ที่สร้าง จะถูกจำกัด CPU/RAM เสมอ (กัน 1 คนกิน resource หมดเครื่อง)
+  - ตั้ง network แยก + ปิด inter-container communication (กันคนเจาะ lab ตัวเอง
+    แล้ววิ่งไปโจมตี lab ของคนอื่น หรือ host)
+  - สุ่ม flag ใหม่ต่อ instance (กันคนแชร์ flag กัน)
+  - ตั้ง label ติดไว้ทุก container เพื่อให้ตามเก็บกวาด (cleanup) ได้ภายหลัง
+"""
+
+import time
+import secrets
+import docker
+from docker.errors import NotFound, APIError
+
+
+# ชื่อ image ที่เรา build ไว้จาก Dockerfile หลัก (ดู README)
+LAB_IMAGE = "cyber-range-lab:dev"
+
+# ==========================================================================
+# DEV_MODE: สวิตช์โหมดพัฒนา
+#   True  = ฟิกซ์รหัสผ่าน SSH เป็น "player123" ทุก instance (ทดสอบง่าย)
+#   False = สุ่มรหัสผ่านใหม่ต่อ instance (ปลอดภัย ใช้ตอน demo/ใช้งานจริง)
+#
+# *** อย่าลืมเปลี่ยนเป็น False ก่อนส่ง/demo จริง ***
+# เพราะถ้าฟิกซ์รหัสไว้ ผู้เล่นคนหนึ่งจะเดา/แชร์รหัสของ instance คนอื่นได้
+# (เขียนเหตุผลนี้ลงเล่มจบได้ในหัวข้อ "ข้อควรระวังด้านความปลอดภัย")
+# ==========================================================================
+DEV_MODE = True
+DEV_FIXED_PASSWORD = "player123"
+
+# label ที่จะติดทุก container ที่เราสร้าง เพื่อให้ query/cleanup ได้ง่าย
+# เช่น "ลบ container ของ cyber-range ทั้งหมด" โดยไม่ไปโดน container อื่นในเครื่อง
+MANAGED_LABEL = "managed_by"
+MANAGED_VALUE = "cyber-range-lab"
+
+# ==========================================================================
+# CHALLENGE PROFILES — ตั้งค่าความปลอดภัยแยกต่อชนิดของ challenge
+#
+# เหตุผล: challenge แต่ละแบบต้องการ security setting ไม่เหมือนกัน
+#   - challenge แบบ web (SQLi, XSS): เปิด no-new-privileges ได้ ปลอดภัยกว่า
+#   - challenge แบบ privesc (SUID, sudo): "ต้องปิด" no-new-privileges
+#     เพราะทั้งโจทย์คือการยกระดับสิทธิ์ ถ้าเปิดไว้ SUID จะถูกบล็อก เล่นไม่ได้
+#
+# allow_privesc = True  -> อนุญาตให้ยกระดับสิทธิ์ได้ (ปิด no-new-privileges)
+# needs_internet        -> (future work) ตั้งใจไว้ให้ egress filtering ด้วย iptables
+#                          ตอนนี้ยังไม่ได้ใช้คุม network เพราะ internal=True จะตัด
+#                          port mapping ด้วย ทำให้เข้า lab ไม่ได้ (ดูคอมเมนต์ใน start_lab)
+# "default" ใช้กับ challenge ที่ไม่ได้ระบุไว้ (ปลอดภัยไว้ก่อน)
+# ==========================================================================
+CHALLENGE_PROFILES = {
+    # web — ไม่ต้องยกระดับสิทธิ์
+    "sqli-login":   {"allow_privesc": False, "needs_internet": False},
+    # OS privesc — ต้องยกระดับสิทธิ์ได้
+    "suid-privesc": {"allow_privesc": True,  "needs_internet": False},
+    # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
+    "default":      {"allow_privesc": False, "needs_internet": False},
+}
+
+
+class LabManager:
+    def __init__(self):
+        # from_env() จะอ่าน config การเชื่อม Docker จาก environment ให้อัตโนมัติ
+        # (บน Linux ปกติคือต่อผ่าน /var/run/docker.sock)
+        self.client = docker.from_env()
+
+    def _generate_flag(self, challenge_id: str) -> str:
+        """สุ่ม flag ไม่ซ้ำกันต่อ instance เพื่อกันการแชร์เฉลย"""
+        token = secrets.token_hex(8)
+        return f"FLAG{{{challenge_id}_{token}}}"
+
+    def start_lab(self, challenge_id: str, user_id: str, ttl_seconds: int = 3600):
+        """
+        สร้าง container ใหม่ 1 ตัวสำหรับ user คนหนึ่ง
+        คืนค่าข้อมูลที่ฝั่ง Dashboard ต้องใช้ (container id, port, flag)
+
+        ttl_seconds: อายุของ lab (วินาที) default 3600 = 1 ชม.
+                     เก็บเป็น expires_at ใน label ให้ตัว cleanup มาเก็บทีหลัง
+        """
+        flag = self._generate_flag(challenge_id)
+
+        # รหัสผ่าน SSH: โหมด dev ใช้รหัสฟิกซ์ (ทดสอบง่าย), โหมดจริงสุ่มต่อ instance
+        if DEV_MODE:
+            ssh_password = DEV_FIXED_PASSWORD
+        else:
+            ssh_password = secrets.token_urlsafe(9)
+
+        # เลือก security profile ตามชนิดของ challenge
+        profile = CHALLENGE_PROFILES.get(challenge_id, CHALLENGE_PROFILES["default"])
+        # ถ้า challenge นี้ "ไม่" ต้องยกระดับสิทธิ์ ค่อยเปิด no-new-privileges (ปลอดภัยกว่า)
+        # ถ้าเป็น challenge privesc ต้องปิดไว้ ไม่งั้น SUID จะถูกบล็อก เล่นไม่ได้
+        if profile["allow_privesc"]:
+            security_opt = None
+        else:
+            security_opt = ["no-new-privileges:true"]
+
+        # ตั้งชื่อ container ให้สื่อความหมาย + ไม่ซ้ำ ( มี user_id ติดอยู่)
+        suffix = secrets.token_hex(3)
+        container_name = f"lab_{challenge_id}_{user_id}_{suffix}"
+
+        # ----- สร้าง network แยกต่อ instance (network isolation) -----
+        # แต่ละ lab อยู่ใน network ของตัวเอง -> มองไม่เห็น lab ของคนอื่น (กัน Lab-to-Lab)
+        #
+        # *** สำคัญ: ไม่ใช้ internal=True ***
+        #   internal=True ตัดการเชื่อมต่อภายนอก "ทั้งหมด" รวมถึง port mapping
+        #   ที่ให้ user เข้าถึง lab ด้วย -> ports จะว่าง เข้า lab ไม่ได้เลย
+        #   เราจึงแยก network (กัน Lab-to-Lab ซึ่งเป็นภัยหลัก) แต่ยังคง port เข้าได้
+        #
+        #   การตัดเน็ตขาออก (Lab-to-Internet) เป็นภัยรอง จัดการทีหลังด้วย
+        #   iptables/firewall ที่ระดับ host ได้โดยไม่กระทบ port เข้า
+        #   (เขียน scope ข้อนี้ลงเล่มได้: "network egress filtering เป็น future work")
+        net_name = f"labnet_{challenge_id}_{user_id}_{suffix}"
+        network = self.client.networks.create(
+            name=net_name,
+            driver="bridge",
+            labels={MANAGED_LABEL: MANAGED_VALUE},  # ติด label ไว้ให้ cleanup เก็บได้
+        )
+
+        try:
+            container = self.client.containers.run(
+                image=LAB_IMAGE,
+                name=container_name,
+                detach=True,  # รันเบื้องหลัง ไม่ block โปรแกรมเรา
+                network=net_name,  # ผูกเข้า network แยกของตัวเอง
+
+                # ----- ส่งค่าเฉพาะ instance เข้าไปใน container -----
+                environment={
+                    "CHALLENGE_FLAG": flag,
+                    "SUID_CHALLENGE_PASSWORD": ssh_password,
+                },
+
+                # ----- เปิด port แบบสุ่มบน host -----
+                # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
+                # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
+                ports={"5000/tcp": None, "22/tcp": None},
+
+                # ----- จำกัดทรัพยากร (กัน resource exhaustion) -----
+                mem_limit="256m",
+                nano_cpus=500_000_000,  # = 0.5 CPU (1 CPU = 1e9 nano)
+                pids_limit=100,         # กัน fork bomb
+
+                # ----- hardening เพิ่มเติม -----
+                # no-new-privileges: เปิด/ปิดตาม challenge profile ด้านบน
+                #   (challenge privesc ต้องปิด ไม่งั้น SUID ถูกบล็อก)
+                security_opt=security_opt,
+
+                # ลด Linux capabilities เพื่อกัน Lab-to-Host (container escape)
+                #   แนวทาง: drop เฉพาะ capability ที่ "อันตราย/ใช้แหกออกจาก container"
+                #   แทนที่จะ drop ALL (ซึ่งทำให้ sshd พังเพราะขาด cap ที่มันต้องใช้
+                #   ตอน privilege separation เช่น SETPCAP, SYS_CHROOT)
+                #
+                #   capability ที่ drop (อันตรายที่สุดสำหรับ cyber range):
+                #   - SYS_ADMIN : "เกือบเท่า root" ใช้ mount/จัดการระบบ -> แหก container
+                #   - SYS_PTRACE: debug/trace process อื่น -> อ่าน memory, inject
+                #   - SYS_MODULE: โหลด kernel module -> คุม kernel ของ host
+                #   - NET_ADMIN : จัดการ network ของ host
+                #   - DAC_READ_SEARCH: ข้ามการเช็คสิทธิ์อ่านไฟล์ -> อ่านไฟล์ host
+                #   ที่เหลือ (รวม SETUID/SETGID/SYS_CHROOT) ยังอยู่ ทำให้ sshd +
+                #   SUID challenge ทำงานได้ปกติ
+                cap_drop=[
+                    "SYS_ADMIN", "SYS_PTRACE", "SYS_MODULE",
+                    "NET_ADMIN", "DAC_READ_SEARCH",
+                ],
+
+                # ----- label ไว้ตามเก็บกวาดภายหลัง + เก็บ state ติดกับ container -----
+                # เก็บ flag และเวลาหมดอายุไว้ใน label เลย ข้อดีคือถ้า API server
+                # restart ก็ยังตรวจ flag / รู้เวลาหมดอายุได้ ไม่ต้องมี database แยก
+                labels={
+                    MANAGED_LABEL: MANAGED_VALUE,
+                    "challenge_id": challenge_id,
+                    "user_id": user_id,
+                    "flag": flag,
+                    "expires_at": str(int(time.time()) + ttl_seconds),
+                    "network_name": net_name,  # เก็บไว้ลบ network ตอน cleanup
+                },
+
+                # ลบ container อัตโนมัติเมื่อมันหยุด (กันขยะค้าง)
+                auto_remove=False,  # ตั้ง False ไว้ก่อนเพื่อ debug ได้ ตอน prod ค่อยพิจารณา
+            )
+
+            # reload เพื่อดึงข้อมูล port ที่ Docker จัดให้จริง
+            container.reload()
+            ports = self._extract_ports(container)
+
+            return {
+                "container_id": container.id[:12],
+                "name": container_name,
+                "status": container.status,
+                "ports": ports,              # เช่น {"web": 49153, "ssh": 49154}
+                "flag": flag,                # Dashboard เก็บไว้ validate ตอน user ส่ง flag มา
+                "ssh_user": "player",        # ชื่อ user สำหรับ login challenge #2
+                "ssh_password": ssh_password,  # รหัสผ่านสุ่มต่อ instance (ใช้ทดสอบ/แสดงให้ผู้เล่น)
+                "network": net_name,           # lab นี้อยู่ใน network แยกของตัวเอง (กัน Lab-to-Lab)
+            }
+
+        except APIError as e:
+            # ถ้าสร้าง container ล้มเหลว ต้องลบ network ที่เพิ่งสร้างไปด้วย
+            # ไม่งั้นจะมี network ขยะค้างทุกครั้งที่ start ล้มเหลว
+            try:
+                network.remove()
+            except Exception:
+                pass
+            # ส่ง error กลับไปให้ชั้น API จัดการต่อ (ไม่ crash ทั้งระบบ)
+            raise RuntimeError(f"ไม่สามารถสร้าง lab ได้: {e}") from e
+
+    def _extract_ports(self, container) -> dict:
+        """อ่านว่า container port ภายใน ถูก map ไป host port ไหน"""
+        port_map = container.attrs["NetworkSettings"]["Ports"]
+        result = {}
+        if port_map.get("5000/tcp"):
+            result["web"] = int(port_map["5000/tcp"][0]["HostPort"])
+        if port_map.get("22/tcp"):
+            result["ssh"] = int(port_map["22/tcp"][0]["HostPort"])
+        return result
+
+    def _remove_network(self, net_name: str):
+        """ลบ network ตามชื่อ (เงียบๆ ถ้าไม่เจอ หรือยังมีคนใช้อยู่)"""
+        if not net_name:
+            return
+        try:
+            self.client.networks.get(net_name).remove()
+        except (NotFound, APIError):
+            pass
+
+    def stop_lab(self, container_id: str):
+        """หยุดและลบ container ของ user + ลบ network ที่คู่กัน"""
+        try:
+            container = self.client.containers.get(container_id)
+            net_name = container.labels.get("network_name")
+            container.stop(timeout=5)
+            container.remove(force=True)
+            # ลบ network หลังลบ container (network ที่ยังมี container ใช้อยู่ ลบไม่ได้)
+            self._remove_network(net_name)
+            return {"status": "stopped", "container_id": container_id}
+        except NotFound:
+            # ไม่เจอก็ถือว่าถูกลบไปแล้ว ไม่ต้อง error
+            return {"status": "already_gone", "container_id": container_id}
+
+    def list_labs(self):
+        """ดู container ของเราทั้งหมดที่กำลังรันอยู่ (ใช้ monitoring/cleanup)"""
+        containers = self.client.containers.list(
+            filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"}
+        )
+        return [
+            {
+                "container_id": c.id[:12],
+                "name": c.name,
+                "status": c.status,
+                "challenge_id": c.labels.get("challenge_id"),
+                "user_id": c.labels.get("user_id"),
+            }
+            for c in containers
+        ]
+
+    def cleanup_all(self):
+        """ลบ container + network ของเราทั้งหมด (ใช้ตอน dev หรือ reset ระบบ)"""
+        containers = self.client.containers.list(
+            all=True,
+            filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"},
+        )
+        removed = []
+        for c in containers:
+            net_name = c.labels.get("network_name")
+            c.remove(force=True)
+            self._remove_network(net_name)
+            removed.append(c.name)
+
+        # กวาด network ที่อาจค้าง (เช่นจาก start ที่ล้มเหลว) ด้วย label ของเรา
+        for net in self.client.networks.list(
+            filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"}
+        ):
+            try:
+                net.remove()
+            except APIError:
+                pass
+
+        return {"removed": removed, "count": len(removed)}
+
+    def verify_flag(self, container_id: str, submitted_flag: str):
+        """
+        ตรวจว่า flag ที่ user ส่งมา ตรงกับ flag ของ container นั้นไหม
+        อ่าน flag จริงจาก label ของ container (ไม่ต้องมี database แยก)
+
+        ใช้ secrets.compare_digest เพื่อเทียบแบบ constant-time
+        ป้องกัน timing attack (ความปลอดภัยพื้นฐานของระบบตรวจ flag)
+        """
+        try:
+            container = self.client.containers.get(container_id)
+        except NotFound:
+            return {"correct": False, "reason": "lab นี้ไม่มีอยู่แล้ว (อาจหมดเวลา)"}
+
+        real_flag = container.labels.get("flag", "")
+        is_correct = secrets.compare_digest(
+            real_flag.strip(), submitted_flag.strip()
+        )
+        return {"correct": is_correct}
+
+    def reap_expired(self):
+        """
+        เก็บกวาด container ที่หมดอายุแล้ว (เลย expires_at)
+        ตั้งใจให้ API server เรียกเป็นระยะ (background thread) เพื่อทำ
+        timeout อัตโนมัติ — lab ที่ user ลืมปิด จะถูกลบเองเมื่อหมดเวลา
+        """
+        now = int(time.time())
+        containers = self.client.containers.list(
+            all=True,
+            filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"},
+        )
+        reaped = []
+        for c in containers:
+            expires_at = c.labels.get("expires_at")
+            if expires_at and now >= int(expires_at):
+                net_name = c.labels.get("network_name")
+                c.remove(force=True)
+                self._remove_network(net_name)
+                reaped.append(c.name)
+        return {"reaped": reaped, "count": len(reaped)}

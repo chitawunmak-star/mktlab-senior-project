@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@plugin "daisyui";
+@plugin "daisyui/theme" {
+  name: "mktlab";
+  default: true;
+  color-scheme: light;
+
+  --color-primary: #0b7a72;
+  --color-primary-content: #f2f4f1;
+  --color-secondary: #842e2e;
+  --color-accent: #ffb020;
+  --color-neutral: #31302e;
+  --color-neutral-content: #f2f4f1;
+  --color-base-100: #f2f4f1;
+  --color-base-200: #bebebe;
+  --color-base-300: #31302e;
+  --color-base-content: #1c1a16;
+  --color-info: #0b7a72;
+  --color-success: #0b7a72;
+  --color-warning: #ffb020;
+  --color-error: #842e2e;
+}
+
+@theme {
+  /* สีหลักตามที่กำหนดใน Figma */
+  --color-bg: #f2f4f1;
+  --color-silver: #bebebe;
+  --color-surface: #31302e;
+  --color-ink: #1c1a16;
+  --color-teal: #0b7a72;
+  --color-crimson: #842e2e;
+  --color-ochre: #a9761a;
+  --color-amber: #ffb020;
+
+  /* Alias เผื่อไฟล์อื่นเรียกใช้ */
+  --color-foreground: #f2f4f1;
+  --color-cyan: #0b7a72;
+  --color-danger: #842e2e;
+
+  /* ใช้ Space Mono ทั้งตัวงาน */
+  --font-mono: var(--font-space-mono), "Space Mono", monospace;
+  --font-mono_h: var(--font-space-mono), "Space Mono", monospace;
+  --font-mono_c: var(--font-space-mono), "Space Mono", monospace;
+  --font-sans: var(--font-space-mono), "Space Mono", monospace;
+
+  --animate-blink: blink 1.1s step-end infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+body {
+  background-color: #f2f4f1;
+  color: #1c1a16;
+  font-family: var(--font-space-mono), "Space Mono", monospace;
+}

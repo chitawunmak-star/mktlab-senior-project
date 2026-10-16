@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MKTLAB — Challenges</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cream: #e9e4d8;
+      --cream-2: #e2dccd;
+      --ink: #1a1815;
+      --ink-2: #232019;
+      --ink-card: #211e18;
+      --brick: #93312b;
+      --amber: #e6a23c;
+      --teal: #1e9e92;
+      --teal-dark: #178377;
+      --paper-text: #2a2621;
+      --on-ink: #f0ebdf;
+      --on-ink-mute: #9b958686;
+      --muted: #8a8475;
+      --line: #cfc8b6;
+      --mono: "JetBrains Mono", ui-monospace, monospace;
+      --sans: "IBM Plex Sans Thai", "Segoe UI", system-ui, sans-serif;
+      --display: "Anton", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--cream);
+      color: var(--paper-text);
+      line-height: 1.55;
+      min-height: 100vh;
+      padding: 1.1rem;
+    }
+    .frame {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      max-width: 1080px;
+      margin: 0 auto;
+      background: var(--cream);
+      overflow: hidden;
+    }
+
+    /* ---------- Nav pill ---------- */
+    nav {
+      background: var(--ink);
+      border-radius: 10px;
+      margin: 0.9rem;
+      padding: 0.7rem 1.1rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand {
+      font-family: var(--mono); font-weight: 700; font-size: 1rem;
+      color: var(--on-ink); letter-spacing: 0.5px;
+    }
+    .brand b { color: var(--on-ink); }
+    .brand .cursor { color: var(--amber); }
+    .nav-links { display: flex; gap: 1.4rem; align-items: center; }
+    .nav-links a {
+      font-family: var(--mono); font-size: 0.8rem; text-decoration: none;
+      color: #cdc6b6a1; transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--on-ink); }
+    .nav-links a.active { color: var(--amber); }
+    .nav-avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: var(--ink-2); border: 1px solid #3a352a;
+      display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+    }
+
+    /* ---------- Breadcrumb terminal ---------- */
+    .crumb {
+      font-family: var(--mono); font-size: 0.72rem; color: var(--muted);
+      padding: 0.3rem 1.3rem 0;
+    }
+    .crumb .tag { background: var(--cream-2); padding: 0.05rem 0.4rem; border-radius: 3px; }
+
+    /* ---------- Page heading ---------- */
+    .head {
+      padding: 0.2rem 1.3rem 1.2rem;
+    }
+    .head h1 {
+      font-family: var(--display); font-size: 3.4rem; line-height: 0.95;
+      color: var(--brick); letter-spacing: 1px; font-weight: 400;
+    }
+    .head p { color: var(--muted); font-size: 0.9rem; margin-top: 0.1rem; }
+
+    /* ---------- Body ---------- */
+    .body { padding: 0 1.3rem 1.6rem; }
+
+    /* ---------- Filter row ---------- */
+    .bar {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1.1rem; flex-wrap: wrap; gap: 0.6rem;
+    }
+    .filters { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .chip {
+      font-family: var(--mono); font-size: 0.74rem;
+      background: transparent; border: 1px solid var(--line);
+      color: var(--paper-text); padding: 0.35rem 0.85rem; border-radius: 6px;
+      cursor: pointer; transition: all 0.12s;
+    }
+    .chip:hover { background: var(--cream-2); }
+    .chip.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+    .count { font-family: var(--mono); font-size: 0.74rem; color: var(--muted); }
+    .count b { color: var(--brick); }
+
+    /* ---------- Challenge grid ---------- */
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--ink-card); border-radius: 12px;
+      padding: 1.15rem 1.25rem; display: flex; flex-direction: column;
+      color: var(--on-ink); position: relative;
+      transition: transform 0.12s;
+    }
+    .card:hover { transform: translateY(-3px); }
+    .card.locked { opacity: 0.5; }
+
+    .c-top { display: flex; gap: 0.9rem; align-items: center; margin-bottom: 0.9rem; }
+    .c-ico {
+      width: 52px; height: 52px; border-radius: 10px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 1.7rem;
+      background: #2c2820;
+    }
+    .c-ico.web { box-shadow: inset 0 0 0 2px #2f4a6b; }
+    .c-ico.os  { box-shadow: inset 0 0 0 2px #4a3a6b; }
+    .c-titles { min-width: 0; }
+    .c-cat {
+      font-family: var(--mono); font-size: 0.66rem; text-transform: uppercase;
+      letter-spacing: 1px; color: var(--amber); margin-bottom: 0.15rem;
+    }
+    .c-name { font-size: 1.12rem; font-weight: 700; line-height: 1.2; }
+    .c-desc { font-size: 0.85rem; color: #c5bfaf; margin-bottom: 1rem; flex: 1; }
+
+    .c-meta { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 1rem; }
+    .diff { display: flex; align-items: center; gap: 0.35rem; font-family: var(--mono); font-size: 0.72rem; color: #b8b2a2; }
+    .bars { display: flex; gap: 2px; }
+    .b { width: 4px; height: 12px; border-radius: 1px; background: #403a2e; }
+    .b.on.easy { background: var(--teal); }
+    .b.on.medium { background: var(--amber); }
+    .b.on.hard { background: var(--brick); }
+    .pts { font-family: var(--mono); font-size: 0.72rem; color: #b8b2a2; }
+
+    .c-foot {
+      display: flex; align-items: center; justify-content: space-between;
+      border-top: 1px solid #332e24; padding-top: 0.85rem;
+    }
+    .status { font-family: var(--mono); font-size: 0.72rem; }
+    .status.solved { color: var(--teal); }
+    .status.new { color: #8a8475; }
+    .play {
+      width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer;
+      background: var(--teal); color: white; font-size: 1rem;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.12s;
+    }
+    .play:hover { background: var(--teal-dark); }
+    .play.locked { background: #403a2e; cursor: not-allowed; }
+
+    /* ---------- Mock note ---------- */
+    .mock {
+      font-family: var(--mono); font-size: 0.74rem;
+      background: #f3e9cf; border: 1px solid #e0cf9a; color: #8a6d1f;
+      padding: 0.5rem 0.9rem; border-radius: 6px; margin-bottom: 1.2rem;
+    }
+
+    footer {
+      font-family: var(--mono); font-size: 0.7rem; color: var(--muted);
+      text-align: center; padding: 1.3rem;
+    }
+
+    @media (max-width: 560px) {
+      .head h1 { font-size: 2.5rem; }
+      .nav-links { gap: 0.9rem; }
+      .nav-links a { font-size: 0.72rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <!-- Nav -->
+    <nav>
+      <div class="brand">[&gt;] MKTLAB<span class="cursor">_</span></div>
+      <div class="nav-links">
+        <a href="#">Dashboard</a>
+        <a href="#" class="active">Challenges</a>
+        <a href="#">Learning Path</a>
+        <a href="#">Handbook</a>
+        <div class="nav-avatar">🐱</div>
+      </div>
+    </nav>
+
+    <!-- Breadcrumb -->
+    <div class="crumb">root@mktlab:~# <span class="tag">challenges --list</span></div>
+
+    <!-- Heading -->
+    <div class="head">
+      <h1>CHALLENGES</h1>
+      <p>เลือกด่านที่อยากลอง กด ▶ เพื่อเริ่มเครื่องเป้าหมาย แล้วส่ง flag เพื่อผ่านด่าน</p>
+    </div>
+
+    <div class="body">
+      <div class="mock">// mockup — ข้อมูลการ์ดเป็นข้อมูลจำลอง ยังไม่ได้ต่อ API จริง</div>
+
+      <!-- Filter bar -->
+      <div class="bar">
+        <div class="filters">
+          <button class="chip active">ทั้งหมด</button>
+          <button class="chip">Web</button>
+          <button class="chip">OS / Linux</button>
+          <button class="chip">ยังไม่ผ่าน</button>
+        </div>
+        <div class="count">ผ่านแล้ว <b>1</b> / 4 ด่าน</div>
+      </div>
+
+      <!-- Grid -->
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <footer>MKTLAB // cyber range — challenges catalog (mockup)</footer>
+  </div>
+
+  <script>
+    // ====== mock data — ต่อ API จริงภายหลังจะดึงจาก GET /challenges ======
+    const data = [
+      { id:"sqli-login", ico:"💉", cat:"web", catName:"Web Exploit",
+        name:"Login Bypass", desc:"ฟอร์ม Login ที่ไม่ได้กรอง input — bypass เข้าระบบในฐานะ admin ด้วย SQL Injection",
+        diff:"easy", pts:100, solved:true, locked:false },
+      { id:"suid-privesc", ico:"🔓", cat:"os", catName:"Privilege Esc",
+        name:"SUID Privesc", desc:"ได้ shell สิทธิ์ต่ำแล้ว ยกระดับเป็น root ผ่าน SUID binary ที่ตั้งค่าพลาด",
+        diff:"medium", pts:200, solved:false, locked:false },
+      { id:"xss-stored", ico:"🧬", cat:"web", catName:"Web Exploit",
+        name:"Stored XSS", desc:"ฝัง Script ผ่านช่องแสดงความคิดเห็น ขโมย session ของ admin",
+        diff:"medium", pts:200, solved:false, locked:true },
+      { id:"idor-files", ico:"📂", cat:"web", catName:"Web Exploit",
+        name:"IDOR Files", desc:"ระบบดาวน์โหลดไฟล์ไม่เช็คสิทธิ์ เข้าถึงไฟล์ลับของผู้ใช้คนอื่น",
+        diff:"easy", pts:100, solved:false, locked:true },
+    ];
+
+    const diffN = { easy:1, medium:2, hard:3 };
+    const diffLabel = { easy:"ง่าย", medium:"กลาง", hard:"ยาก" };
+
+    function bars(diff){
+      let h = '<span class="bars">';
+      for(let i=1;i<=3;i++) h += `<span class="b ${i<=diffN[diff]?'on '+diff:''}"></span>`;
+      return h + '</span>';
+    }
+
+    document.getElementById("grid").innerHTML = data.map(c => `
+      <div class="card ${c.locked?'locked':''}">
+        <div class="c-top">
+          <div class="c-ico ${c.cat}">${c.ico}</div>
+          <div class="c-titles">
+            <div class="c-cat">${c.catName}</div>
+            <div class="c-name">${c.name}</div>
+          </div>
+        </div>
+        <div class="c-desc">${c.desc}</div>
+        <div class="c-meta">
+          <span class="diff">${bars(c.diff)} ${diffLabel[c.diff]}</span>
+          <span class="pts">${c.pts} pts</span>
+        </div>
+        <div class="c-foot">
+          <span class="status ${c.solved?'solved':'new'}">
+            ${c.locked ? '🔒 เร็วๆ นี้' : (c.solved ? '✓ ผ่านแล้ว' : '● ยังไม่ผ่าน')}
+          </span>
+          <button class="play ${c.locked?'locked':''}" ${c.locked?'disabled':''}>▶</button>
+        </div>
+      </div>
+    `).join("");
+  </script>
+</body>
+</html>

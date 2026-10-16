@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>Staff Portal — Internal Login</title>
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: #0f1115;
+      color: #e6e6e6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .box {
+      background: #1a1d24;
+      padding: 2rem 2.5rem;
+      border-radius: 10px;
+      width: 320px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.4);
+    }
+    h1 {
+      font-size: 1.1rem;
+      margin-bottom: 1.2rem;
+      color: #9fd3ff;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      margin-bottom: 0.3rem;
+      color: #aaa;
+    }
+    input {
+      width: 100%;
+      padding: 0.5rem;
+      margin-bottom: 1rem;
+      border-radius: 6px;
+      border: 1px solid #333;
+      background: #0f1115;
+      color: #fff;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      padding: 0.6rem;
+      background: #3b82f6;
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #2563eb; }
+    .error {
+      background: #3a1d1d;
+      color: #ff9b9b;
+      padding: 0.6rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      margin-bottom: 1rem;
+      word-break: break-word;
+    }
+    .success {
+      background: #1d3a24;
+      color: #9bffb0;
+      padding: 0.6rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      margin-bottom: 1rem;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>🔒 Internal Staff Portal</h1>
+
+    {% if error %}
+      <div class="error">{{ error }}</div>
+    {% endif %}
+    {% if success_message %}
+      <div class="success">{{ success_message }}</div>
+    {% endif %}
+
+    <form method="POST">
+      <label>Username</label>
+      <input type="text" name="username" autocomplete="off">
+      <label>Password</label>
+      <input type="text" name="password" autocomplete="off">
+      <button type="submit">Login</button>
+    </form>
+  </div>
+</body>
+</html>

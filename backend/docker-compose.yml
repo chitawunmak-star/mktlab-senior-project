@@ -1,0 +1,20 @@
+services:
+  sqli-login:
+    build: .
+    image: cyber-range-lab:dev
+    container_name: lab_sqli_login_dev
+    ports:
+      - "5000:5000"
+      - "2222:22"
+    environment:
+      # ตัวอย่างการ override flag/password ต่อ instance (ในระบบจริง Lab Manager
+      # จะ generate ค่าพวกนี้แบบสุ่มต่อ user ตอนสั่ง docker run)
+      - CHALLENGE_FLAG=FLAG{sqli_bypass_1s_ju5t_th3_b3g1nn1ng}
+      - SUID_CHALLENGE_PASSWORD=player123
+    restart: "no"
+    # จำกัดทรัพยากรไว้ตั้งแต่ตอนทดสอบ local เพื่อฝึกคิดเรื่อง multi-tenant hosting
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M

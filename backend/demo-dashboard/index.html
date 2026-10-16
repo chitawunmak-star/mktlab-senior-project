@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cyber Range — Demo Dashboard</title>
+  <style>
+    :root {
+      --bg: #0d1117; --panel: #161b22; --border: #30363d;
+      --text: #e6edf3; --muted: #8b949e; --accent: #2f81f7;
+      --green: #3fb950; --red: #f85149; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg); color: var(--text);
+      margin: 0; padding: 2rem; line-height: 1.5;
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 0.3rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1.2rem 1.4rem; margin-bottom: 1.2rem;
+    }
+    .panel h2 { font-size: 1rem; margin: 0 0 1rem; color: var(--accent); }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 0.6rem 0 0.25rem; }
+    input, select {
+      width: 100%; padding: 0.5rem 0.6rem; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-size: 0.9rem;
+    }
+    .row { display: flex; gap: 0.8rem; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 140px; }
+    button {
+      margin-top: 1rem; padding: 0.55rem 1.1rem; border: none; border-radius: 6px;
+      background: var(--accent); color: white; font-weight: 600; cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:hover { opacity: 0.9; }
+    button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    button.danger { background: var(--red); }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    code { font-family: var(--mono); color: var(--green); word-break: break-all; }
+    .log {
+      font-family: var(--mono); font-size: 0.8rem; background: #010409;
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.8rem;
+      max-height: 220px; overflow-y: auto; white-space: pre-wrap; margin-top: 0.5rem;
+    }
+    .log .ok { color: var(--green); }
+    .log .err { color: var(--red); }
+    .pill { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; }
+    .pill.run { background: rgba(63,185,80,0.15); color: var(--green); }
+    a.link { color: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛡️ Cyber Range — Demo Dashboard</h1>
+  <div class="sub">
+    หน้านี้เป็น <b>ตัวอย่าง</b> เรียก Lab Manager API จริง — ให้เพื่อนใช้เป็นแนวทางทำ Dashboard ตัวจริง
+  </div>
+
+  <!-- การตั้งค่าการเชื่อมต่อ -->
+  <div class="panel">
+    <h2>การเชื่อมต่อ API</h2>
+    <div class="row">
+      <div>
+        <label>API Base URL</label>
+        <input id="apiUrl" value="http://localhost:8000">
+      </div>
+      <div>
+        <label>API Key (X-API-Key)</label>
+        <input id="apiKey" value="dev-secret-key-change-me">
+      </div>
+    </div>
+    <button class="ghost" onclick="checkHealth()">ทดสอบการเชื่อมต่อ (/health)</button>
+  </div>
+
+  <!-- สร้าง lab -->
+  <div class="panel">
+    <h2>สร้าง Lab ใหม่</h2>
+    <div class="row">
+      <div>
+        <label>Challenge</label>
+        <select id="challenge">
+          <option value="sqli-login">sqli-login (Web / SQL Injection)</option>
+          <option value="suid-privesc">suid-privesc (OS / Privilege Escalation)</option>
+        </select>
+      </div>
+      <div>
+        <label>User ID</label>
+        <input id="userId" value="u001">
+      </div>
+    </div>
+    <button onclick="startLab()">▶ Start Lab</button>
+  </div>
+
+  <!-- รายการ lab -->
+  <div class="panel">
+    <h2>Lab ที่กำลังรัน <button class="ghost" style="margin:0;float:right;padding:0.3rem 0.8rem" onclick="refreshLabs()">รีเฟรช</button></h2>
+    <table id="labTable">
+      <thead>
+        <tr><th>Challenge</th><th>User</th><th>เข้าถึง</th><th>Flag</th><th></th></tr>
+      </thead>
+      <tbody id="labBody">
+        <tr><td colspan="5" style="color:var(--muted)">ยังไม่มี lab — กด Start Lab ด้านบน</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ตรวจ flag -->
+  <div class="panel">
+    <h2>ตรวจ Flag</h2>
+    <div class="row">
+      <div>
+        <label>Container ID</label>
+        <input id="verifyId" placeholder="วาง container_id ที่นี่">
+      </div>
+      <div>
+        <label>Flag ที่ user ส่งมา</label>
+        <input id="verifyFlag" placeholder="FLAG{...}">
+      </div>
+    </div>
+    <button onclick="verifyFlag()">ตรวจ Flag</button>
+  </div>
+
+  <!-- log -->
+  <div class="panel">
+    <h2>Activity Log</h2>
+    <div class="log" id="log">พร้อมใช้งาน...\n</div>
+  </div>
+</div>
+
+<script>
+  // ====== helper เรียก API ======
+  const $ = (id) => document.getElementById(id);
+  const base = () => $("apiUrl").value.replace(/\/$/, "");
+  const key  = () => $("apiKey").value;
+
+  function log(msg, cls = "") {
+    const el = $("log");
+    const time = new Date().toLocaleTimeString();
+    el.innerHTML += `<span class="${cls}">[${time}] ${msg}</span>\n`;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  async function api(method, path, body) {
+    const opts = {
+      method,
+      headers: { "Content-Type": "application/json", "X-API-Key": key() },
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(base() + path, opts);
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, data };
+  }
+
+  // ====== /health ======
+  async function checkHealth() {
+    try {
+      const { status, data } = await api("GET", "/health");
+      if (status === 200) log("✓ เชื่อมต่อ API สำเร็จ: " + JSON.stringify(data), "ok");
+      else log("✗ API ตอบ status " + status, "err");
+    } catch (e) {
+      log("✗ เชื่อมต่อไม่ได้ — API รันอยู่ไหม? (" + e.message + ")", "err");
+    }
+  }
+
+  // ====== สร้าง lab ======
+  async function startLab() {
+    const challenge_id = $("challenge").value;
+    const user_id = $("userId").value;
+    log(`กำลังสร้าง lab: ${challenge_id} สำหรับ ${user_id}...`);
+    try {
+      const { status, data } = await api("POST", "/labs", { challenge_id, user_id });
+      if (status === 201) {
+        log("✓ สร้าง lab สำเร็จ! container=" + data.container_id, "ok");
+        refreshLabs();
+      } else {
+        log("✗ สร้างไม่สำเร็จ: " + JSON.stringify(data), "err");
+      }
+    } catch (e) {
+      log("✗ error: " + e.message, "err");
+    }
+  }
+
+  // ====== รายการ lab ======
+  async function refreshLabs() {
+    try {
+      const { status, data } = await api("GET", "/labs");
+      if (status !== 200) { log("✗ ดึงรายการไม่ได้", "err"); return; }
+      const labs = data.labs || [];
+      const body = $("labBody");
+      if (labs.length === 0) {
+        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted)">ยังไม่มี lab</td></tr>';
+        return;
+      }
+      body.innerHTML = labs.map(l => `
+        <tr>
+          <td>${l.challenge_id || "-"}</td>
+          <td>${l.user_id || "-"}</td>
+          <td><span class="pill run">${l.status}</span></td>
+          <td><code>${l.container_id}</code></td>
+          <td><button class="danger" style="margin:0;padding:0.3rem 0.7rem" onclick="stopLab('${l.container_id}')">Stop</button></td>
+        </tr>`).join("");
+    } catch (e) {
+      log("✗ error: " + e.message, "err");
+    }
+  }
+
+  // ====== หยุด lab ======
+  async function stopLab(id) {
+    log("กำลังหยุด lab " + id + "...");
+    try {
+      const { data } = await api("DELETE", "/labs/" + id);
+      log("✓ " + JSON.stringify(data), "ok");
+      refreshLabs();
+    } catch (e) {
+      log("✗ error: " + e.message, "err");
+    }
+  }
+
+  // ====== ตรวจ flag ======
+  async function verifyFlag() {
+    const id = $("verifyId").value.trim();
+    const flag = $("verifyFlag").value.trim();
+    if (!id || !flag) { log("✗ ต้องกรอก container ID และ flag", "err"); return; }
+    try {
+      const { data } = await api("POST", `/labs/${id}/verify`, { flag });
+      if (data.correct) log("🎉 Flag ถูกต้อง! (" + id + ")", "ok");
+      else log("✗ Flag ไม่ถูกต้อง: " + (data.reason || "ไม่ตรง"), "err");
+    } catch (e) {
+      log("✗ error: " + e.message, "err");
+    }
+  }
+
+  // โหลดรายการตอนเปิดหน้า
+  checkHealth();
+  refreshLabs();
+</script>
+</body>
+</html>

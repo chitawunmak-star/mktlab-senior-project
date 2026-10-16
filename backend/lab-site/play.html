@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MKTLAB — Login Bypass</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --cream:#e9e4d8; --cream-2:#e2dccd; --ink:#1a1815; --ink-2:#232019;
+      --ink-card:#211e18; --term-bg:#14120e; --brick:#93312b; --amber:#e6a23c;
+      --teal:#1e9e92; --teal-dark:#178377; --paper:#2a2621; --on-ink:#f0ebdf;
+      --muted:#8a8475; --line:#cfc8b6; --green:#4caf7d; --red:#cf5b4e;
+      --mono:"JetBrains Mono",ui-monospace,monospace;
+      --sans:"IBM Plex Sans Thai","Segoe UI",system-ui,sans-serif;
+      --display:"Anton",sans-serif;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:var(--sans); background:var(--cream); color:var(--paper); line-height:1.55; padding:1.1rem; }
+    .frame { border:1px solid var(--line); border-radius:8px; max-width:1180px; margin:0 auto; overflow:hidden; }
+
+    /* nav */
+    nav { background:var(--ink); border-radius:10px; margin:0.9rem; padding:0.7rem 1.1rem;
+          display:flex; align-items:center; justify-content:space-between; }
+    .brand { font-family:var(--mono); font-weight:700; font-size:1rem; color:var(--on-ink); }
+    .brand .cursor { color:var(--amber); }
+    .nav-links { display:flex; gap:1.4rem; align-items:center; }
+    .nav-links a { font-family:var(--mono); font-size:0.8rem; text-decoration:none; color:#cdc6b6a1; }
+    .nav-links a:hover { color:var(--on-ink); }
+    .nav-links a.active { color:var(--amber); }
+    .nav-avatar { width:30px; height:30px; border-radius:50%; background:var(--ink-2);
+                  border:1px solid #3a352a; display:flex; align-items:center; justify-content:center; }
+
+    .crumb { font-family:var(--mono); font-size:0.72rem; color:var(--muted); padding:0.3rem 1.3rem 0; }
+    .crumb a { color:var(--muted); text-decoration:none; }
+    .crumb a:hover { color:var(--brick); }
+    .crumb .tag { background:var(--cream-2); padding:0.05rem 0.4rem; border-radius:3px; }
+
+    /* header row */
+    .head { padding:0.2rem 1.3rem 1rem; display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; }
+    .head h1 { font-family:var(--display); font-size:2.9rem; line-height:0.95; color:var(--brick); font-weight:400; }
+    .head .cat { font-family:var(--mono); font-size:0.7rem; text-transform:uppercase; letter-spacing:1px; color:var(--amber); }
+    .timer { font-family:var(--mono); text-align:right; }
+    .timer .t { font-size:1.5rem; font-weight:700; color:var(--paper); }
+    .timer .lbl { font-size:0.68rem; color:var(--muted); }
+    .timer .ctrls { margin-top:0.4rem; display:flex; gap:0.4rem; justify-content:flex-end; }
+    .mini { font-family:var(--mono); font-size:0.68rem; padding:0.25rem 0.6rem; border-radius:5px;
+            border:1px solid var(--line); background:transparent; color:var(--paper); cursor:pointer; }
+    .mini.stop { border-color:var(--red); color:var(--red); }
+    .mini:hover { background:var(--cream-2); }
+
+    .mock { font-family:var(--mono); font-size:0.74rem; background:#f3e9cf; border:1px solid #e0cf9a;
+            color:#8a6d1f; padding:0.5rem 0.9rem; border-radius:6px; margin:0 1.3rem 1rem; }
+
+    /* layout: left info / right terminal */
+    .main { display:grid; grid-template-columns:minmax(300px, 380px) 1fr; gap:1rem; padding:0 1.3rem 1.3rem; }
+    @media (max-width:860px){ .main { grid-template-columns:1fr; } }
+
+    .panel { background:var(--ink-card); border-radius:12px; padding:1.1rem 1.2rem; color:var(--on-ink); }
+    .panel h2 { font-family:var(--mono); font-size:0.78rem; text-transform:uppercase; letter-spacing:1px;
+                color:var(--amber); margin-bottom:0.8rem; }
+
+    /* target box */
+    .target { display:flex; flex-direction:column; gap:0.55rem; margin-bottom:1.2rem; }
+    .kv { display:flex; justify-content:space-between; align-items:center; font-family:var(--mono); font-size:0.82rem; }
+    .kv .k { color:var(--muted); }
+    .kv .v { color:var(--on-ink); display:flex; align-items:center; gap:0.4rem; }
+    .copy { cursor:pointer; opacity:0.6; font-size:0.75rem; }
+    .copy:hover { opacity:1; }
+    .dot-live { width:8px; height:8px; border-radius:50%; background:var(--green); display:inline-block;
+                box-shadow:0 0 0 0 rgba(76,175,125,0.6); animation:pulse 2s infinite; }
+    @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(76,175,125,0.5);} 70%{box-shadow:0 0 0 6px rgba(76,175,125,0);} 100%{box-shadow:0 0 0 0 rgba(76,175,125,0);} }
+
+    .brief { font-size:0.86rem; color:#c5bfaf; margin-bottom:1.2rem; }
+    .brief b { color:var(--on-ink); }
+
+    /* hints */
+    .hints { border-top:1px solid #332e24; padding-top:1rem; }
+    .hint-btn { width:100%; font-family:var(--mono); font-size:0.8rem; background:transparent;
+                border:1px dashed #4a4336; color:var(--amber); padding:0.6rem; border-radius:8px; cursor:pointer;
+                display:flex; align-items:center; justify-content:center; gap:0.5rem; }
+    .hint-btn:hover { background:#2a251c; }
+    .hint-item { font-size:0.84rem; color:#cfc8b8; background:#1b1811; border-left:3px solid var(--amber);
+                 padding:0.6rem 0.8rem; border-radius:0 6px 6px 0; margin-top:0.7rem; display:none; }
+    .hint-item.show { display:block; }
+    .hint-item .n { font-family:var(--mono); color:var(--amber); font-size:0.72rem; display:block; margin-bottom:0.2rem; }
+
+    /* terminal */
+    .term-wrap { display:flex; flex-direction:column; }
+    .term-bar { background:#2a251c; border-radius:10px 10px 0 0; padding:0.5rem 0.9rem;
+                display:flex; align-items:center; gap:0.5rem; }
+    .tdot { width:11px; height:11px; border-radius:50%; }
+    .tdot.r{background:#e06c5a;} .tdot.y{background:#e6a23c;} .tdot.g{background:#4caf7d;}
+    .term-title { font-family:var(--mono); font-size:0.72rem; color:var(--muted); margin-left:0.5rem; }
+    .term { background:var(--term-bg); border-radius:0 0 10px 10px; padding:0.9rem 1rem;
+            font-family:var(--mono); font-size:0.82rem; color:#d6e8d6; height:360px; overflow-y:auto; line-height:1.5; }
+    .term .line { white-space:pre-wrap; word-break:break-word; }
+    .term .pr { color:var(--teal); }
+    .term .out { color:#b8c4b8; }
+    .term .err { color:var(--red); }
+    .term-input-row { display:flex; align-items:center; gap:0.5rem; background:var(--term-bg);
+                      border-radius:0 0 10px 10px; padding:0 1rem 0.9rem; }
+    .term-input-row .pr { font-family:var(--mono); font-size:0.82rem; color:var(--teal); }
+    .term-input { flex:1; background:transparent; border:none; outline:none; color:#d6e8d6;
+                  font-family:var(--mono); font-size:0.82rem; }
+
+    /* flag submit */
+    .flag { margin-top:1rem; background:var(--ink-card); border-radius:12px; padding:1.1rem 1.2rem; }
+    .flag h2 { font-family:var(--mono); font-size:0.78rem; text-transform:uppercase; letter-spacing:1px; color:var(--amber); margin-bottom:0.7rem; }
+    .flag-row { display:flex; gap:0.6rem; }
+    .flag-input { flex:1; background:var(--term-bg); border:1px solid #332e24; border-radius:8px;
+                  padding:0.6rem 0.8rem; color:var(--on-ink); font-family:var(--mono); font-size:0.85rem; }
+    .flag-input::placeholder { color:#5f594c; }
+    .flag-btn { background:var(--teal); border:none; color:white; font-weight:700; font-family:var(--sans);
+                padding:0 1.4rem; border-radius:8px; cursor:pointer; font-size:0.9rem; }
+    .flag-btn:hover { background:var(--teal-dark); }
+    .flag-msg { margin-top:0.7rem; font-family:var(--mono); font-size:0.82rem; display:none; }
+    .flag-msg.ok { display:block; color:var(--green); }
+    .flag-msg.no { display:block; color:var(--red); }
+
+    footer { font-family:var(--mono); font-size:0.7rem; color:var(--muted); text-align:center; padding:1.3rem; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <nav>
+      <div class="brand">[&gt;] MKTLAB<span class="cursor">_</span></div>
+      <div class="nav-links">
+        <a href="#">Dashboard</a>
+        <a href="challenges.html">Challenges</a>
+        <a href="#">Learning Path</a>
+        <a href="#">Handbook</a>
+        <div class="nav-avatar">🐱</div>
+      </div>
+    </nav>
+
+    <div class="crumb">root@mktlab:~# <a href="challenges.html">challenges</a> / <span class="tag">play login-bypass</span></div>
+
+    <div class="head">
+      <div>
+        <div class="cat">Web Exploit · ง่าย · 100 pts</div>
+        <h1>LOGIN BYPASS</h1>
+      </div>
+      <div class="timer">
+        <div class="t" id="clock">59:42</div>
+        <div class="lbl">เวลาที่เหลือ</div>
+        <div class="ctrls">
+          <button class="mini">+ ต่อเวลา</button>
+          <button class="mini stop">■ หยุดเครื่อง</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="mock">// mockup — terminal เป็นตัวจำลอง (พิมพ์ได้บางคำสั่ง) ยังไม่ได้ต่อ container จริง</div>
+
+    <div class="main">
+      <!-- LEFT: info + hints -->
+      <div>
+        <div class="panel">
+          <h2>เป้าหมาย</h2>
+          <div class="target">
+            <div class="kv"><span class="k">สถานะ</span><span class="v"><span class="dot-live"></span> กำลังรัน</span></div>
+            <div class="kv"><span class="k">target IP</span><span class="v">10.10.14.23 <span class="copy" title="คัดลอก">⧉</span></span></div>
+            <div class="kv"><span class="k">web port</span><span class="v">:8080 <span class="copy">⧉</span></span></div>
+            <div class="kv"><span class="k">ssh</span><span class="v">:2222 <span class="copy">⧉</span></span></div>
+          </div>
+
+          <h2>โจทย์</h2>
+          <p class="brief">
+            หน้า login ของ staff portal มีช่องโหว่ <b>SQL Injection</b><br>
+            เป้าหมาย: เข้าระบบในฐานะ <b>admin</b> โดยไม่รู้รหัสผ่าน แล้วเก็บ flag ที่โชว์หลัง login
+          </p>
+
+          <div class="hints">
+            <button class="hint-btn" id="hintBtn">💡 ขอคำใบ้ (0/3)</button>
+            <div class="hint-item" id="h1"><span class="n">คำใบ้ 1</span>ลองพิมพ์เครื่องหมาย ' (single quote) ในช่อง username ดูว่า server ตอบ error อะไรกลับมา</div>
+            <div class="hint-item" id="h2"><span class="n">คำใบ้ 2</span>SQL comment <code>--</code> ใช้ตัดเงื่อนไขส่วนที่เหลือของ query ทิ้งได้</div>
+            <div class="hint-item" id="h3"><span class="n">คำใบ้ 3</span>ลอง username: <code>admin' --</code> แล้ว password อะไรก็ได้</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: terminal -->
+      <div class="term-wrap">
+        <div class="term-bar">
+          <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+          <span class="term-title">player@mktlab — เจาะเป้าหมายได้จากตรงนี้เลย</span>
+        </div>
+        <div class="term" id="term">
+          <div class="line out">╔══════════════════════════════════════╗</div>
+          <div class="line out">║  MKTLAB web terminal — Login Bypass   ║</div>
+          <div class="line out">╚══════════════════════════════════════╝</div>
+          <div class="line out">พิมพ์ <span class="pr">help</span> เพื่อดูคำสั่งที่ลองได้ (mockup)</div>
+          <div class="line out"> </div>
+        </div>
+        <div class="term-input-row">
+          <span class="pr">player@target:~$</span>
+          <input class="term-input" id="termIn" autocomplete="off" spellcheck="false" placeholder="พิมพ์คำสั่งแล้วกด Enter">
+        </div>
+
+        <!-- flag -->
+        <div class="flag">
+          <h2>🚩 ส่ง Flag</h2>
+          <div class="flag-row">
+            <input class="flag-input" id="flagIn" placeholder="FLAG{...}">
+            <button class="flag-btn" id="flagBtn">ส่ง</button>
+          </div>
+          <div class="flag-msg" id="flagMsg"></div>
+        </div>
+      </div>
+    </div>
+
+    <footer>MKTLAB // cyber range — play page (mockup)</footer>
+  </div>
+
+  <script>
+    // ---------- hints: เปิดทีละขั้น ----------
+    const hints = ["h1","h2","h3"];
+    let opened = 0;
+    document.getElementById("hintBtn").addEventListener("click", () => {
+      if (opened >= hints.length) return;
+      document.getElementById(hints[opened]).classList.add("show");
+      opened++;
+      const btn = document.getElementById("hintBtn");
+      btn.textContent = opened >= hints.length ? "คำใบ้หมดแล้ว (3/3)" : `💡 ขอคำใบ้ (${opened}/3)`;
+      if (opened >= hints.length) btn.style.opacity = "0.5";
+    });
+
+    // ---------- terminal จำลอง (mock) ----------
+    const term = document.getElementById("term");
+    const termIn = document.getElementById("termIn");
+    function println(txt, cls="out") {
+      const d = document.createElement("div");
+      d.className = "line " + cls;
+      d.textContent = txt;
+      term.appendChild(d);
+      term.scrollTop = term.scrollHeight;
+    }
+    // ชุดคำสั่งจำลองไว้โชว์ว่า terminal ทำงานยังไง (ของจริงจะต่อ container)
+    const fakeCmds = {
+      help: "คำสั่งที่ลองได้ (mock): help, whoami, ls, curl http://10.10.14.23:8080, clear",
+      whoami: "player",
+      ls: "exploit.txt  notes.md",
+      "curl http://10.10.14.23:8080": "<html><body><h1>Staff Portal</h1><form>...login form...</form></body></html>",
+    };
+    termIn.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const cmd = termIn.value.trim();
+      termIn.value = "";
+      if (!cmd) return;
+      println("player@target:~$ " + cmd, "pr");
+      if (cmd === "clear") { term.innerHTML = ""; return; }
+      if (fakeCmds[cmd] !== undefined) println(fakeCmds[cmd], "out");
+      else println("(mock) ยังไม่รองรับคำสั่งนี้ — ของจริงจะรันใน container เป้าหมาย", "err");
+    });
+
+    // ---------- flag จำลอง ----------
+    document.getElementById("flagBtn").addEventListener("click", () => {
+      const v = document.getElementById("flagIn").value.trim();
+      const msg = document.getElementById("flagMsg");
+      if (v.startsWith("FLAG{") && v.endsWith("}")) {
+        msg.className = "flag-msg ok";
+        msg.textContent = "🎉 ถูกต้อง! (mockup — ของจริงจะเช็คกับ API แล้วบันทึกคะแนน)";
+      } else {
+        msg.className = "flag-msg no";
+        msg.textContent = "✗ รูปแบบ flag ไม่ถูก — ต้องเป็น FLAG{...}";
+      }
+    });
+
+    // ---------- countdown จำลอง ----------
+    let left = 59*60 + 42;
+    setInterval(() => {
+      left = Math.max(0, left - 1);
+      const m = String(Math.floor(left/60)).padStart(2,"0");
+      const s = String(left%60).padStart(2,"0");
+      document.getElementById("clock").textContent = `${m}:${s}`;
+    }, 1000);
+  </script>
+</body>
+</html>

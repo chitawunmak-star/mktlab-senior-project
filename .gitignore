@@ -1,0 +1,28 @@
+# ===== Secrets (ห้ามขึ้น GitHub เด็ดขาด) =====
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# ===== Node / Next.js (frontend) =====
+node_modules/
+.next/
+out/
+npm-debug.log*
+
+# ===== Python (backend) =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ===== Database / runtime =====
+*.db
+*.sqlite3
+
+# ===== IDE / OS =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,83 @@
+# ==========================================================================
+# Cyber Range Lab — Monolithic Image (รวมหลาย challenge ในคอนเทนเนอร์เดียว)
+#
+# Challenges ที่รวมอยู่ในนี้:
+#   1. sqli-login   (Web / SQL Injection)       -> port 5000
+#   2. suid-privesc (OS / Privilege Escalation) -> port 22 (SSH)
+#
+# แนวทางความปลอดภัยของตัวอิมเมจเอง (ไม่ใช่ช่องโหว่ของโจทย์):
+#   - ใช้ multi-stage build: compile SUID binary ในสเตจแยกที่มี gcc
+#     แล้วก๊อปปี้เฉพาะ binary ที่ compile แล้วเข้า final image
+#     -> final image ไม่มี compiler ให้ผู้เรียนเอาไปช่วย exploit เพิ่ม
+#   - SSH host key และรหัสผ่านไม่ bake ไว้ใน image ตอน build
+#     -> generate ใหม่ตอน container start ผ่าน entrypoint.sh (ดู entrypoint.sh)
+#   - PermitRootLogin ปิดเสมอ
+# ==========================================================================
+
+# ---------- Stage 1: Builder (มี gcc สำหรับ compile เท่านั้น) ----------
+FROM python:3.12-slim AS builder
+
+# ต้องมี libc6-dev ด้วย ไม่ใช่แค่ gcc:
+#   gcc เพียวๆ บน debian-slim ไม่มี header ของ C standard library (stdlib.h, stdio.h)
+#   header พวกนี้มากับ package libc6-dev — ขาดไปจะคอมไพล์ไม่ผ่าน
+#   (libc6-dev อยู่แค่ใน builder stage นี้เท่านั้น ไม่ติดไป final image)
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY challenges/suid-privesc/src/sysinfo.c /build/sysinfo.c
+RUN gcc -o /build/sysinfo /build/sysinfo.c
+
+
+# ---------- Stage 2: Final image (ไม่มี compiler) ----------
+FROM python:3.12-slim
+
+LABEL maintainer="senior-project-cyber-range"
+LABEL description="Dynamic Cyber Range - Monolithic Lab Image"
+
+# ติดตั้งเฉพาะ package ที่จำเป็นต่อการรันจริง (ไม่ติดตั้ง tool ที่ช่วย exploit ได้)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        openssh-server \
+        supervisor \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /run/sshd /var/log/supervisor
+
+# ----- ผู้ใช้สำหรับ Challenge #1 (รัน Flask ด้วยสิทธิ์จำกัด) -----
+RUN groupadd -r labuser && useradd -r -g labuser -d /app -s /sbin/nologin labuser
+
+# ----- ผู้ใช้สำหรับ Challenge #2 (login ผ่าน SSH สิทธิ์ต่ำ) -----
+RUN useradd -m -s /bin/bash player
+
+WORKDIR /app
+
+# --- ติดตั้ง dependency ของ Challenge #1 ---
+COPY challenges/sqli-login/requirements.txt /app/challenges/sqli-login/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/sqli-login/requirements.txt
+COPY challenges/sqli-login /app/challenges/sqli-login
+RUN chown -R labuser:labuser /app/challenges/sqli-login
+
+# --- ติดตั้งไฟล์ของ Challenge #2 ---
+# เอา binary ที่ compile แล้วจาก builder stage มาติดตั้งพร้อม SUID bit
+COPY --from=builder /build/sysinfo /usr/local/bin/sysinfo
+RUN chown root:root /usr/local/bin/sysinfo && chmod 4755 /usr/local/bin/sysinfo
+
+# สร้างไฟล์ flag ของ challenge #2 (อ่านได้เฉพาะ root เท่านั้น)
+RUN echo "FLAG{suid_p4th_hij4ck_pr1v_3sc_s0_3asy}" > /root/flag.txt \
+    && chmod 600 /root/flag.txt && chown root:root /root/flag.txt
+
+# ปิด root login และ จำกัดสิทธิ์การตั้งค่า sshd พื้นฐาน
+RUN sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config \
+    && sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+
+# --- ติดตั้ง config ของ supervisord ---
+COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# --- entrypoint script (generate host key + set password ตอน start) ---
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 5000 22
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz', timeout=2)" || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]

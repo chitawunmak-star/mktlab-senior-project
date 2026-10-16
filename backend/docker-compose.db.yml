@@ -1,0 +1,70 @@
+# ==========================================================================
+# Cyber Range — Database Stack (MySQL + phpMyAdmin)
+#
+# ไฟล์นี้รัน "ฐานข้อมูล" แยกจากตัว lab challenge
+# วิธีรัน:
+#   1. ก๊อป .env.example เป็น .env แล้วใส่รหัสผ่าน  ->  cp .env.example .env
+#   2. docker compose -f docker-compose.db.yml up -d
+#
+# จะได้:
+#   - MySQL รันอยู่ที่ localhost:3306 (backend เชื่อมต่อผ่าน port นี้)
+#   - phpMyAdmin ที่ http://localhost:8080 (หน้าเว็บดู/จัดการตาราง แบบ GUI)
+#
+# ตอน start ครั้งแรก MySQL จะรัน database/schema.sql อัตโนมัติ
+# (สร้างตาราง users, lab_access_tokens, challenge_solves ให้เลย)
+# ==========================================================================
+
+services:
+  # ----- ฐานข้อมูล MySQL -----
+  mysql:
+    image: mysql:8.0
+    container_name: cyber_range_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      # เปิด port ออกมา host เพื่อให้ backend (ที่รันนอก docker ตอน dev) เชื่อมต่อได้
+      # *** ตอนขึ้น server จริง: ลบบรรทัดนี้ออก แล้วให้ backend อยู่ใน network เดียวกัน
+      #     แทน เพื่อไม่ให้ MySQL โผล่ออกเน็ตสาธารณะ (ดูหมายเหตุใน README) ***
+      - "3306:3306"
+    volumes:
+      # 1) named volume เก็บข้อมูลถาวร — รีสตาร์ท container ข้อมูลไม่หาย
+      - mysql_data:/var/lib/mysql
+      # 2) schema.sql จะถูกรันอัตโนมัติ "ครั้งแรกที่สร้าง container เท่านั้น"
+      #    (ถ้าแก้ schema ทีหลังต้อง docker compose down -v แล้ว up ใหม่)
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - cyber_range_net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ----- phpMyAdmin: หน้าเว็บจัดการ MySQL (ไว้ดูตารางง่ายๆ ช่วงพัฒนา) -----
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: cyber_range_phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: mysql        # ชี้ไปที่ service mysql ด้านบน
+      PMA_PORT: 3306
+    ports:
+      - "8080:80"            # เปิด http://localhost:8080
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - cyber_range_net
+
+# named volume สำหรับเก็บข้อมูล MySQL ถาวร
+volumes:
+  mysql_data:
+
+# network ภายในให้ mysql กับ phpmyadmin (และ backend ในอนาคต) คุยกันได้
+networks:
+  cyber_range_net:
+    driver: bridge
