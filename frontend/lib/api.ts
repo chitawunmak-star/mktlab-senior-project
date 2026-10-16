@@ -1,0 +1,186 @@
+// ==========================================================================
+// lib/api.ts — ตัวกลางเรียก Backend (ไฟล์เดียว ใช้ร่วมกันทุกหน้า)
+//
+// ทุกหน้าที่ต้องคุยกับ backend ให้ import จากไฟล์นี้ ไม่ต้องเขียน fetch เอง
+// จะได้แก้ที่เดียว (เช่นเปลี่ยน URL, เปลี่ยนวิธีเก็บ token) แล้วมีผลทั้งเว็บ
+//
+// backend ที่คุยด้วย = Platform backend (พอร์ต 8001)
+// ดู endpoint ทั้งหมดได้ที่ docs/API-CONTRACT.md
+// ==========================================================================
+
+// URL ของ backend — ตอน dev ชี้ไป localhost:8001
+// ถ้าขึ้น server จริง แค่ตั้งค่า NEXT_PUBLIC_API_URL ใน .env ก็เปลี่ยนตามได้เลย
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8001";
+
+// ชื่อ key ที่ใช้เก็บ token ใน localStorage ของ browser
+const TOKEN_KEY = "mktlab_token";
+
+// --------------------------------------------------------------------------
+// จัดการ token (JWT) — เก็บ/อ่าน/ลบ ใน localStorage ของ browser
+// --------------------------------------------------------------------------
+
+/** เก็บ token หลัง login/register สำเร็จ */
+export function saveToken(token: string) {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+/** อ่าน token ที่เก็บไว้ (null = ยังไม่ login) */
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+/** ลบ token (ใช้ตอน logout) */
+export function clearToken() {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+/** เช็คว่า login อยู่ไหม (มี token หรือยัง) */
+export function isLoggedIn(): boolean {
+  return getToken() !== null;
+}
+
+// --------------------------------------------------------------------------
+// ตัวช่วยยิง request — รวมการแนบ token + แปลง error ของ backend ให้เป็นข้อความ
+// --------------------------------------------------------------------------
+
+type ApiOptions = {
+  method?: string;
+  body?: unknown;
+  auth?: boolean; // true = แนบ token ไปด้วย (สำหรับ endpoint ที่ต้อง login)
+};
+
+async function apiFetch<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+
+  // ถ้าเป็น endpoint ที่ต้อง login -> แนบ token ใน header
+  if (opts.auth) {
+    const token = getToken();
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    // ต่อ backend ไม่ติดเลย (เช่นลืมเปิด backend, ผิดพอร์ต)
+    throw new Error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ (backend เปิดอยู่ไหม?)");
+  }
+
+  // อ่าน JSON (เผื่อ body ว่างก็ไม่ให้พัง)
+  const data = await res.json().catch(() => ({}));
+
+  // backend ตอบ error (เช่น 400/401/409) -> โยนข้อความจาก backend ออกไป
+  if (!res.ok) {
+    const msg =
+      (data as { error?: string; message?: string }).error ||
+      (data as { message?: string }).message ||
+      "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง";
+    throw new Error(msg);
+  }
+
+  return data as T;
+}
+
+// --------------------------------------------------------------------------
+// ชนิดข้อมูลที่ backend ส่งกลับ (ให้ TypeScript ช่วยเช็ค)
+// --------------------------------------------------------------------------
+
+export type User = {
+  id: number;
+  username: string;
+  email: string;
+  created_at?: string;
+  last_login_at?: string | null;
+};
+
+export type AuthResponse = {
+  message: string;
+  token: string;
+  user: User;
+};
+
+export type DashboardData = {
+  user: { username: string };
+  stats: {
+    solved_count: number;
+    categories_cleared: number;
+    categories_total: number;
+    last_active: string | null;
+    streak_days: number;
+  };
+  recent_challenges: {
+    id: string;
+    title: string;
+    description: string;
+    category: string;
+    solved_at: string | null;
+  }[];
+  saved_challenges: unknown[];
+};
+
+export type ChallengeMeta = {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: number;
+  description: string;
+  available: boolean;
+};
+
+// --------------------------------------------------------------------------
+// ฟังก์ชันเรียก API แต่ละอัน (หน้าเว็บเรียกพวกนี้)
+// --------------------------------------------------------------------------
+
+/** POST /auth/login — เข้าสู่ระบบ (username หรือ email ก็ได้) */
+export async function apiLogin(
+  username: string,
+  password: string
+): Promise<AuthResponse> {
+  const data = await apiFetch<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: { username, password },
+  });
+  saveToken(data.token); // login ผ่าน -> เก็บ token ให้อัตโนมัติ
+  return data;
+}
+
+/** POST /auth/register — สมัครสมาชิก */
+export async function apiRegister(
+  username: string,
+  email: string,
+  password: string
+): Promise<AuthResponse> {
+  const data = await apiFetch<AuthResponse>("/auth/register", {
+    method: "POST",
+    body: { username, email, password },
+  });
+  saveToken(data.token); // สมัครผ่าน -> login ให้เลย (เก็บ token)
+  return data;
+}
+
+/** GET /auth/me — เช็คว่า token ยังใช้ได้ + ดึงข้อมูล user ปัจจุบัน */
+export async function apiMe(): Promise<{ user: User }> {
+  return apiFetch<{ user: User }>("/auth/me", { auth: true });
+}
+
+/** GET /dashboard — ข้อมูลสรุปหน้า dashboard (ต้อง login) */
+export async function apiDashboard(): Promise<DashboardData> {
+  return apiFetch<DashboardData>("/dashboard", { auth: true });
+}
+
+/** GET /challenges — รายการ challenge ทั้งหมด (ไม่ต้อง login) */
+export async function apiChallenges(): Promise<{ challenges: ChallengeMeta[] }> {
+  return apiFetch<{ challenges: ChallengeMeta[] }>("/challenges");
+}

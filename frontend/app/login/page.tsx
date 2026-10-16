@@ -1,20 +1,36 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Eye, EyeOff, LogIn } from "lucide-react";
+import { Eye, EyeOff, LogIn, X } from "lucide-react";
 import Logo from "@/components/Logo";
 import AuthCard from "@/components/AuthCard";
 import { SVG_ASSETS } from "@/lib/assets";
+import { apiLogin } from "@/lib/api";
 
 export default function LoginPage() {
+  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    // TODO: เชื่อมต่อ Backend
+    setError("");
+    setLoading(true);
+    try {
+      // เรียก backend: ถ้าผ่าน apiLogin จะเก็บ token ให้อัตโนมัติ
+      await apiLogin(username, password);
+      // เข้าสู่ระบบสำเร็จ -> ไปหน้า dashboard
+      router.push("/dashboard");
+    } catch (err) {
+      // backend ตอบ error (เช่นรหัสผิด) -> โชว์ข้อความ
+      setError(err instanceof Error ? err.message : "เข้าสู่ระบบไม่สำเร็จ");
+      setLoading(false);
+    }
   }
 
   return (
@@ -77,12 +93,20 @@ export default function LoginPage() {
               </Link>
             </div>
 
+            {/* โชว์ข้อความผิดพลาดจาก backend (เช่น รหัสผ่านไม่ถูกต้อง) */}
+            {error && (
+              <div className="text-xs text-[#FFB020] font-bold mb-4 flex items-center gap-1.5">
+                <X className="w-5 h-5" /> {error}
+              </div>
+            )}
+
             <button
               type="submit"
-              className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-12 rounded-md mx-auto transition-colors cursor-pointer inline-flex items-center gap-1"
+              disabled={loading}
+              className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-12 rounded-md mx-auto transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <LogIn className="w-5 h-5" />
-              เข้าสู่ระบบ
+              {loading ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
             </button>
           </form>
 

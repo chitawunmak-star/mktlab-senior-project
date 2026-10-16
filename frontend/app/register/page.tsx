@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Eye, EyeOff, X, UserRoundPlus } from "lucide-react";
 import Logo from "@/components/Logo";
 import AuthCard from "@/components/AuthCard";
 import { SVG_ASSETS } from "@/lib/assets";
+import { apiRegister } from "@/lib/api";
 
 export default function SignUp() {
+  const router = useRouter();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -15,15 +18,27 @@ export default function SignUp() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // เช็คฝั่ง frontend ก่อน: รหัสผ่าน 2 ช่องต้องตรงกัน
     if (password !== confirmPassword) {
       setError("รหัสผ่านทั้งสองช่องไม่ตรงกัน");
       return;
     }
     setError("");
-    // TODO: เชื่อมต่อ Backend
+    setLoading(true);
+    try {
+      // เรียก backend สมัครสมาชิก: ถ้าผ่าน apiRegister จะเก็บ token ให้เลย
+      await apiRegister(username, email, password);
+      // สมัครสำเร็จ (ได้ token แล้ว) -> เข้า dashboard เลย ไม่ต้อง login ซ้ำ
+      router.push("/dashboard");
+    } catch (err) {
+      // backend ตอบ error (เช่น username/email ซ้ำ, รหัสสั้นไป)
+      setError(err instanceof Error ? err.message : "สมัครสมาชิกไม่สำเร็จ");
+      setLoading(false);
+    }
   }
 
   return (
@@ -110,10 +125,11 @@ export default function SignUp() {
 
               <button
                 type="submit"
-                className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-10 rounded-md mx-auto mt-4 transition-colors cursor-pointer inline-flex items-center gap-1"
+                disabled={loading}
+                className="bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-3 px-10 rounded-md mx-auto mt-4 transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <UserRoundPlus className="w-5 h-5" />
-                สมัครสมาชิก
+                {loading ? "กำลังสมัคร..." : "สมัครสมาชิก"}
               </button>
             </form>
 

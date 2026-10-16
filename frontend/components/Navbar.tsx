@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Logo from "./Logo";
 import { SVG_ASSETS } from "@/lib/assets";
+import { clearToken } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -113,7 +114,8 @@ export default function Navbar({
                   type="button"
                   onClick={() => {
                     closeDropdown();
-                    router.push("/login");
+                    clearToken(); // ล้าง token ออกจาก browser (ออกจากระบบจริง)
+                    router.replace("/login"); // replace: กด back แล้วไม่กลับเข้า dashboard
                   }}
                   className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold rounded-lg hover:bg-[#842E2E] hover:text-[#F2F4F1]"
                 >
