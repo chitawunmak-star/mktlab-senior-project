@@ -27,6 +27,16 @@ fi
 PLAYER_PASSWORD="${SUID_CHALLENGE_PASSWORD:-player123}"
 echo "player:${PLAYER_PASSWORD}" | chpasswd
 
+# 3.5) เขียน flag ต่อ instance ลงไฟล์ของ challenge SUID
+#      Lab Manager สุ่ม flag ไม่ซ้ำต่อ instance แล้วส่งมาทาง env CHALLENGE_FLAG
+#      -> เขียนทับ flag ตายตัวที่ bake ไว้ตอน build เพื่อให้ flag ในไฟล์ "ตรงกับ
+#         ที่ระบบตรวจ" (ไม่งั้น user อ่าน flag จากไฟล์ไปส่งแล้วระบบบอกไม่ถูก)
+if [ -n "${CHALLENGE_FLAG:-}" ]; then
+    echo "${CHALLENGE_FLAG}" > /root/flag.txt
+    chmod 600 /root/flag.txt
+    chown root:root /root/flag.txt
+fi
+
 # 4) ตรวจว่า config ของ sshd ถูกต้องก่อนส่งต่อให้ supervisord
 #    (-t = test mode; ถ้า config พัง จะได้เห็น error ชัดๆ ตรงนี้เลย)
 /usr/sbin/sshd -t
