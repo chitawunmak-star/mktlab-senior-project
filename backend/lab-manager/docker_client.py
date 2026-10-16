@@ -62,6 +62,8 @@ CHALLENGE_PROFILES = {
     "suid-privesc": {"allow_privesc": True,  "needs_internet": False},
     # web (Stored XSS) — ไม่ต้องยกระดับสิทธิ์
     "stored-xss":   {"allow_privesc": False, "needs_internet": False},
+    # web (IDOR) — ไม่ต้องยกระดับสิทธิ์
+    "idor-files":   {"allow_privesc": False, "needs_internet": False},
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
 }
@@ -75,6 +77,7 @@ CHALLENGE_PROFILES = {
 CHALLENGE_WEB_PORT = {
     "sqli-login": 5000,
     "stored-xss": 5001,
+    "idor-files": 5002,
 }
 
 
@@ -152,9 +155,9 @@ class LabManager:
                 # ----- เปิด port แบบสุ่มบน host -----
                 # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
                 # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
-                #   5000 = เว็บ sqli, 5001 = เว็บ xss, 22 = SSH, 7681 = terminal (ttyd)
+                #   5000=sqli, 5001=xss, 5002=idor, 22=SSH, 7681=terminal (ttyd)
                 ports={
-                    "5000/tcp": None, "5001/tcp": None,
+                    "5000/tcp": None, "5001/tcp": None, "5002/tcp": None,
                     "22/tcp": None, "7681/tcp": None,
                 },
 

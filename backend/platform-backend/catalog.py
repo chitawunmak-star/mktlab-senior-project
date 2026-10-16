@@ -43,7 +43,7 @@ CHALLENGES = [
         "category": "IDOR",
         "difficulty": 1,
         "description": "แก้ไข ID ใน URL เพื่อดูใบแจ้งหนี้ของผู้ใช้คนอื่น",
-        "available": False,
+        "available": True,   # พร้อมเล่นจริง (backend สร้าง lab ได้)
     },
 ]
 
