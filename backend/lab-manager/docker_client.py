@@ -60,8 +60,21 @@ CHALLENGE_PROFILES = {
     "sqli-login":   {"allow_privesc": False, "needs_internet": False},
     # OS privesc — ต้องยกระดับสิทธิ์ได้
     "suid-privesc": {"allow_privesc": True,  "needs_internet": False},
+    # web (Stored XSS) — ไม่ต้องยกระดับสิทธิ์
+    "stored-xss":   {"allow_privesc": False, "needs_internet": False},
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
+}
+
+# ==========================================================================
+# CHALLENGE_WEB_PORT — challenge แบบเว็บ ใช้ port ภายใน container อะไร
+#   image เป็น monolithic (ทุก challenge รันอยู่ในทุก container) แต่ละเว็บ
+#   คนละ port -> ตอนคืนค่าให้เลือก "web port ของ challenge ที่ขอ" ให้ถูกตัว
+#   challenge ที่ไม่มีหน้าเว็บ (เช่น suid-privesc) จะไม่อยู่ใน map นี้ -> web = None
+# ==========================================================================
+CHALLENGE_WEB_PORT = {
+    "sqli-login": 5000,
+    "stored-xss": 5001,
 }
 
 
@@ -139,8 +152,11 @@ class LabManager:
                 # ----- เปิด port แบบสุ่มบน host -----
                 # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
                 # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
-                #   5000 = เว็บ challenge, 22 = SSH, 7681 = terminal ในเว็บ (ttyd)
-                ports={"5000/tcp": None, "22/tcp": None, "7681/tcp": None},
+                #   5000 = เว็บ sqli, 5001 = เว็บ xss, 22 = SSH, 7681 = terminal (ttyd)
+                ports={
+                    "5000/tcp": None, "5001/tcp": None,
+                    "22/tcp": None, "7681/tcp": None,
+                },
 
                 # ----- จำกัดทรัพยากร (กัน resource exhaustion) -----
                 mem_limit="256m",
@@ -188,7 +204,7 @@ class LabManager:
 
             # reload เพื่อดึงข้อมูล port ที่ Docker จัดให้จริง
             container.reload()
-            ports = self._extract_ports(container)
+            ports = self._extract_ports(container, challenge_id)
 
             return {
                 "container_id": container.id[:12],
@@ -211,16 +227,30 @@ class LabManager:
             # ส่ง error กลับไปให้ชั้น API จัดการต่อ (ไม่ crash ทั้งระบบ)
             raise RuntimeError(f"ไม่สามารถสร้าง lab ได้: {e}") from e
 
-    def _extract_ports(self, container) -> dict:
-        """อ่านว่า container port ภายใน ถูก map ไป host port ไหน"""
+    def _extract_ports(self, container, challenge_id: str) -> dict:
+        """
+        อ่าน host port ที่ Docker map ให้ แล้วเลือก 'web' ให้ตรงกับ challenge ที่ขอ
+        (image เป็น monolithic มีหลายเว็บคนละ port -> ต้องเลือกให้ถูกตัว)
+        """
         port_map = container.attrs["NetworkSettings"]["Ports"]
+
+        def host_of(key):
+            entry = port_map.get(key)
+            return int(entry[0]["HostPort"]) if entry else None
+
         result = {}
-        if port_map.get("5000/tcp"):
-            result["web"] = int(port_map["5000/tcp"][0]["HostPort"])
-        if port_map.get("22/tcp"):
-            result["ssh"] = int(port_map["22/tcp"][0]["HostPort"])
-        if port_map.get("7681/tcp"):
-            result["term"] = int(port_map["7681/tcp"][0]["HostPort"])
+        # web port ของ challenge นี้ (challenge ที่ไม่มีเว็บ เช่น suid -> ไม่ใส่ key web)
+        web_internal = CHALLENGE_WEB_PORT.get(challenge_id)
+        if web_internal:
+            wp = host_of(f"{web_internal}/tcp")
+            if wp:
+                result["web"] = wp
+        ssh = host_of("22/tcp")
+        if ssh:
+            result["ssh"] = ssh
+        term = host_of("7681/tcp")
+        if term:
+            result["term"] = term
         return result
 
     def _remove_network(self, net_name: str):

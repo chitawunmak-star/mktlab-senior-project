@@ -35,7 +35,7 @@ CHALLENGES = [
         "category": "XSS",
         "difficulty": 2,
         "description": "ฝัง script ผ่านช่องแสดงความคิดเห็น เพื่อขโมย session ของ admin",
-        "available": False,  # ยังไม่ทำ (coming soon)
+        "available": True,   # พร้อมเล่นจริง (backend สร้าง lab ได้)
     },
     {
         "id": "idor-files",

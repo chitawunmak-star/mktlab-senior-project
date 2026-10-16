@@ -4,6 +4,8 @@
 # Challenges ที่รวมอยู่ในนี้:
 #   1. sqli-login   (Web / SQL Injection)       -> port 5000
 #   2. suid-privesc (OS / Privilege Escalation) -> port 22 (SSH)
+#   3. stored-xss   (Web / Stored XSS)          -> port 5001
+# (ทุก container มี terminal ในเว็บผ่าน ttyd -> port 7681 ด้วย)
 #
 # แนวทางความปลอดภัยของตัวอิมเมจเอง (ไม่ใช่ช่องโหว่ของโจทย์):
 #   - ใช้ multi-stage build: compile SUID binary ในสเตจแยกที่มี gcc
@@ -64,6 +66,12 @@ RUN pip install --no-cache-dir -r /app/challenges/sqli-login/requirements.txt
 COPY challenges/sqli-login /app/challenges/sqli-login
 RUN chown -R labuser:labuser /app/challenges/sqli-login
 
+# --- ติดตั้งไฟล์ของ Challenge #3: Stored XSS (web, port 5001) ---
+COPY challenges/stored-xss/requirements.txt /app/challenges/stored-xss/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/stored-xss/requirements.txt
+COPY challenges/stored-xss /app/challenges/stored-xss
+RUN chown -R labuser:labuser /app/challenges/stored-xss
+
 # --- ติดตั้งไฟล์ของ Challenge #2 ---
 # เอา binary ที่ compile แล้วจาก builder stage มาติดตั้งพร้อม SUID bit
 COPY --from=builder /build/sysinfo /usr/local/bin/sysinfo
@@ -88,7 +96,7 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
-EXPOSE 5000 22 7681
+EXPOSE 5000 5001 22 7681
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz', timeout=2)" || exit 1

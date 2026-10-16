@@ -135,6 +135,8 @@ export default function PlayPage() {
   }
 
   const sshPort = conn.ports?.ssh;
+  // ด่านเว็บ (มี web_url) -> ฝังเว็บเป้าหมาย / ด่าน OS (ไม่มี web_url) -> โชว์ terminal
+  const isWeb = !!conn.web_url;
 
   return (
     <div className="max-w-[920px]">
@@ -156,70 +158,80 @@ export default function PlayPage() {
         </div>
       )}
 
-      {/* ข้อมูลเชื่อมต่อ */}
+      {/* ช่องทางเข้าเป้าหมาย — ปรับตามชนิดด่าน (เว็บ -> ฝังเว็บ / OS -> terminal) */}
       <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
-        <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-          <Globe className="w-5 h-5 text-[#FFB020]" />
-          ช่องทางเข้าเป้าหมาย
-        </h2>
-
-        {/* Terminal ในเว็บ (ttyd) — เล่นได้เลยไม่ต้องเปิดโปรแกรมเอง */}
-        {conn.term_url && (
-          <div className="mb-4">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <div className="flex items-center gap-2 text-[#FFB020] font-bold text-sm">
-                <TerminalSquare className="w-4 h-4" />
-                Terminal (เข้าในฐานะผู้ใช้ player — คลิกในกรอบแล้วพิมพ์ได้เลย)
-              </div>
-              {/* ปุ่มโหลดใหม่ เผื่อ terminal ว่าง (ttyd ยังไม่พร้อมตอนโหลดครั้งแรก) */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowTerm(true);
-                  setTermKey((k) => k + 1);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020] cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                โหลด Terminal ใหม่
-              </button>
-            </div>
-
-            {showTerm ? (
-              <iframe
-                key={termKey}
-                src={conn.term_url}
-                title="Lab Terminal"
-                className="w-full h-[420px] rounded-xl border border-[#1C1A16] bg-black"
-              />
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            {isWeb ? (
+              <>
+                <Globe className="w-5 h-5 text-[#FFB020]" />
+                เว็บเป้าหมาย
+              </>
             ) : (
-              <div className="w-full h-[420px] rounded-xl border border-[#1C1A16] bg-black flex flex-col items-center justify-center gap-2 text-[#F2F4F1]/70">
-                <Loader2 className="w-6 h-6 animate-spin text-[#0B7A72]" />
-                <span className="text-sm font-bold">กำลังเตรียม Terminal...</span>
-              </div>
+              <>
+                <TerminalSquare className="w-5 h-5 text-[#FFB020]" />
+                Terminal (เข้าในฐานะผู้ใช้ player — คลิกในกรอบแล้วพิมพ์ได้เลย)
+              </>
             )}
+          </h2>
+
+          <div className="flex items-center gap-3">
+            {/* เว็บ: เปิดแท็บใหม่เผื่ออยากดูเต็มจอ */}
+            {isWeb && conn.web_url && (
+              <a
+                href={conn.web_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020]"
+              >
+                <Globe className="w-3.5 h-3.5" />
+                เปิดแท็บใหม่
+              </a>
+            )}
+            {/* โหลดใหม่ เผื่อกรอบว่างตอนโหลดครั้งแรก (service ยังไม่พร้อม) */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowTerm(true);
+                setTermKey((k) => k + 1);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020] cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              โหลดใหม่
+            </button>
+          </div>
+        </div>
+
+        {/* กรอบฝัง: เว็บเป้าหมาย หรือ terminal (เลือกตามด่าน) + หน่วงให้ service พร้อมก่อน */}
+        {showTerm ? (
+          <iframe
+            key={termKey}
+            src={isWeb ? conn.web_url! : conn.term_url!}
+            title={isWeb ? "Target Web" : "Lab Terminal"}
+            className={`w-full rounded-xl border border-[#1C1A16] ${
+              isWeb ? "h-[560px] bg-white" : "h-[440px] bg-black"
+            }`}
+          />
+        ) : (
+          <div
+            className={`w-full rounded-xl border border-[#1C1A16] bg-black flex flex-col items-center justify-center gap-2 text-[#F2F4F1]/70 ${
+              isWeb ? "h-[560px]" : "h-[440px]"
+            }`}
+          >
+            <Loader2 className="w-6 h-6 animate-spin text-[#0B7A72]" />
+            <span className="text-sm font-bold">
+              {isWeb ? "กำลังเตรียมเว็บเป้าหมาย..." : "กำลังเตรียม Terminal..."}
+            </span>
           </div>
         )}
 
-        {/* เว็บเป้าหมาย (ถ้าด่านนี้มีหน้าเว็บ) */}
-        {conn.web_url && (
-          <a
-            href={conn.web_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-5 rounded-lg mb-4 transition-colors"
-          >
-            <Globe className="w-4 h-4" />
-            เปิดเว็บเป้าหมาย ({conn.web_url})
-          </a>
-        )}
-
-        {/* ข้อมูล SSH (ถ้าด่านนี้ให้เข้าผ่าน SSH) */}
-        {sshPort && (
-          <div className="bg-[#1C1A16] rounded-xl p-4 font-mono text-sm">
+        {/* ด่าน OS: โชว์ข้อมูล SSH เป็นทางเลือก (ด่านเว็บไม่ต้องมี) */}
+        {!isWeb && sshPort && (
+          <div className="bg-[#1C1A16] rounded-xl p-4 font-mono text-sm mt-4">
             <div className="flex items-center gap-2 text-[#FFB020] font-bold mb-2 font-sans">
               <TerminalSquare className="w-4 h-4" />
-              เข้าผ่าน SSH (เปิด Terminal ในเครื่องคุณแล้วพิมพ์)
+              หรือเข้าผ่าน SSH ในเครื่องตัวเอง
             </div>
             <div className="text-[#F2F4F1] select-all break-all">
               ssh {conn.ssh_user}@{conn.host} -p {sshPort}
@@ -232,11 +244,6 @@ export default function PlayPage() {
             </div>
           </div>
         )}
-
-        {/* ข้อความช่วยเหลือเล็กน้อย */}
-        <p className="text-xs text-[#F2F4F1]/50 mt-4">
-          * ใช้ Terminal ด้านบนเล่นได้เลย หรือจะเข้าผ่าน SSH ในเครื่องตัวเองก็ได้
-        </p>
       </div>
 
       {/* ส่ง flag */}
