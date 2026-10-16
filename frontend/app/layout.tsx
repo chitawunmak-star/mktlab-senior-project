@@ -9,7 +9,7 @@ const spaceMono = Space_Mono({
   variable: "--font-space-mono",
 });
 
-// 2. ฟอนต์สำรองสำหรับภาษาไทยตัวเดียวกับที่ Figma ใช้แสดงผล
+// 2. ฟอนต์สำหรับภาษาไทย
 const notoSansThai = Noto_Sans_Thai({
   weight: ["400", "700"],
   subsets: ["thai"],

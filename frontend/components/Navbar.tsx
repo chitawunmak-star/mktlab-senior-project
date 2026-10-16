@@ -22,7 +22,7 @@ const NAV_LINKS = [
   { href: "/handbook", label: "Handbook", icon: BookMarked },
 ];
 
-export default function SideBarmain({
+export default function Navbar({
   avatarUrl = SVG_ASSETS.defaultAvatar,
 }: {
   avatarUrl?: string;

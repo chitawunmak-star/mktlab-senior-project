@@ -1,4 +1,4 @@
-import SideBarmain from "@/components/SideBarmain";
+import SideBarmain from "@/components/Navbar";
 import { SVG_ASSETS } from "@/lib/assets";
 
 export default function HomePage() {
