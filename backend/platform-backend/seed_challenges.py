@@ -1,25 +1,15 @@
 """
-seed_challenges.py — ใส่ด่านตั้งต้น 4 ด่านลงตาราง challenges
+seed_challenges.py — ใส่ด่านจาก challenges_seed_data.py ลงตาราง challenges
 
-รันครั้งเดียวหลังสร้างตาราง challenges:
+รันหลังสร้างตาราง challenges (หรือหลัง git pull ที่มีด่านใหม่):
     python seed_challenges.py
 
-ปลอดภัยที่จะรันซ้ำ (ON DUPLICATE KEY UPDATE ตาม id — รันอีกทีจะอัปเดตให้ตรง)
+ปลอดภัยที่จะรันซ้ำ (ON DUPLICATE KEY UPDATE ตาม id — รันอีกทีจะอัปเดตให้ตรงไฟล์)
+ข้อมูลด่านอยู่ในไฟล์ challenges_seed_data.py (อัปเดตด้วย export_challenges.py)
 """
 
 import db
-
-# (id, title, category, difficulty, description, available, sort_order)
-CHALLENGES = [
-    ("sqli-login", "Login Bypass คลาสสิก", "SQL Injection", 1,
-     "ฟอร์ม Login ที่ไม่ได้กรอง input — เจาะเข้าระบบโดยไม่ต้องรู้รหัสผ่าน", True, 1),
-    ("suid-privesc", "SUID Privilege Escalation", "OS / Linux", 2,
-     "ได้ shell สิทธิ์ต่ำแล้ว ยกระดับเป็น root ผ่าน SUID binary ที่ตั้งค่าพลาด", True, 2),
-    ("stored-xss", "เว็บบอร์ด: Stored XSS", "XSS", 2,
-     "ฝัง script ผ่านช่องแสดงความคิดเห็น เพื่อขโมย session ของ admin", True, 3),
-    ("idor-files", "ใบแจ้งหนี้ของคนอื่น", "IDOR", 1,
-     "แก้ไข ID ใน URL เพื่อดูใบแจ้งหนี้ของผู้ใช้คนอื่น", True, 4),
-]
+from challenges_seed_data import CHALLENGES
 
 SQL = (
     "INSERT INTO challenges "

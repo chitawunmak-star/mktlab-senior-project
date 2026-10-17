@@ -15,6 +15,8 @@ docker_client.py — ชั้นที่ห่อ (wrap) การคุย Do
   - ตั้ง label ติดไว้ทุก container เพื่อให้ตามเก็บกวาด (cleanup) ได้ภายหลัง
 """
 
+import os
+import sys
 import time
 import secrets
 import docker
@@ -29,12 +31,23 @@ LAB_IMAGE = "cyber-range-lab:dev"
 #   True  = ฟิกซ์รหัสผ่าน SSH เป็น "player123" ทุก instance (ทดสอบง่าย)
 #   False = สุ่มรหัสผ่านใหม่ต่อ instance (ปลอดภัย ใช้ตอน demo/ใช้งานจริง)
 #
-# *** อย่าลืมเปลี่ยนเป็น False ก่อนส่ง/demo จริง ***
+# *** ก่อน demo จริง: ตั้ง env  LAB_DEV_MODE=false  (ไม่ต้องแก้โค้ด) ***
 # เพราะถ้าฟิกซ์รหัสไว้ ผู้เล่นคนหนึ่งจะเดา/แชร์รหัสของ instance คนอื่นได้
 # (เขียนเหตุผลนี้ลงเล่มจบได้ในหัวข้อ "ข้อควรระวังด้านความปลอดภัย")
+#
+# ควบคุมผ่าน env var LAB_DEV_MODE: ค่า "false"/"0"/"no" = ปิด (ปลอดภัย)
+# ค่าว่าง/อื่นๆ = เปิด (ค่าเริ่มต้น เพื่อความสะดวกตอน dev)
 # ==========================================================================
-DEV_MODE = True
+DEV_MODE = os.environ.get("LAB_DEV_MODE", "true").strip().lower() not in ("false", "0", "no", "off")
 DEV_FIXED_PASSWORD = "player123"
+
+# เตือนดังๆ ตอน import ถ้ายังเปิด DEV_MODE อยู่ (กันลืมปิดก่อน demo)
+if DEV_MODE:
+    print(
+        "\n  [!] DEV_MODE เปิดอยู่ — รหัส SSH ถูกฟิกซ์เป็น 'player123' ทุก instance\n"
+        "      ก่อน demo/ใช้งานจริง ให้ตั้ง env  LAB_DEV_MODE=false  แล้วรันใหม่\n",
+        file=sys.stderr,
+    )
 
 # label ที่จะติดทุก container ที่เราสร้าง เพื่อให้ query/cleanup ได้ง่าย
 # เช่น "ลบ container ของ cyber-range ทั้งหมด" โดยไม่ไปโดน container อื่นในเครื่อง
@@ -64,7 +77,6 @@ CHALLENGE_PROFILES = {
     "stored-xss":   {"allow_privesc": False, "needs_internet": False},
     # web (IDOR) — ไม่ต้องยกระดับสิทธิ์
     "idor-files":   {"allow_privesc": False, "needs_internet": False},
-    "cookie-admin":   {"allow_privesc": False, "needs_internet": False},
     # NEW_CHALLENGE_PROFILE — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
@@ -80,7 +92,6 @@ CHALLENGE_WEB_PORT = {
     "sqli-login": 5000,
     "stored-xss": 5001,
     "idor-files": 5002,
-    "cookie-admin": 5003,
     # NEW_CHALLENGE_WEB_PORT — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 }
 
