@@ -117,6 +117,7 @@ CREATE TABLE IF NOT EXISTS challenges (
     description   TEXT,
     available     BOOLEAN NOT NULL DEFAULT FALSE, -- เปิดให้เล่นจริงไหม
     sort_order    INT NOT NULL DEFAULT 0,
+    image_url     VARCHAR(512) NOT NULL DEFAULT '', -- รูปปกการ์ด (URL/path เช่น /SVG-MKTT1/img01.svg)
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
