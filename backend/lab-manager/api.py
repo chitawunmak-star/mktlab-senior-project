@@ -27,6 +27,9 @@ from functools import wraps
 
 from flask import Flask, request, jsonify
 from docker_client import LabManager, CHALLENGE_PROFILES
+from logsetup import setup_logging
+
+log = setup_logging("lab-manager")
 
 app = Flask(__name__)
 manager = LabManager()
@@ -92,8 +95,11 @@ def create_lab():
 
     try:
         result = manager.start_lab(challenge_id, user_id, ttl_seconds=ttl)
+        log.info("สร้าง lab: challenge=%s user=%s container=%s",
+                 challenge_id, user_id, result.get("container_id"))
         return jsonify(result), 201
     except RuntimeError as e:
+        log.error("สร้าง lab ล้มเหลว: challenge=%s user=%s err=%s", challenge_id, user_id, e)
         return jsonify({"error": str(e)}), 500
 
 
@@ -109,6 +115,7 @@ def list_labs():
 def delete_lab(container_id):
     """หยุด+ลบ lab ตาม container_id"""
     result = manager.stop_lab(container_id)
+    log.info("หยุด lab: container=%s status=%s", container_id, result.get("status"))
     return jsonify(result), 200
 
 
@@ -133,9 +140,10 @@ def _reaper_loop():
         try:
             result = manager.reap_expired()
             if result["count"] > 0:
-                print(f"[reaper] เก็บ lab หมดอายุ {result['count']} ตัว: {result['reaped']}")
+                log.info("reaper เก็บ lab หมดอายุ/ค้าง %d ตัว: %s",
+                         result["count"], result["reaped"])
         except Exception as e:
-            print(f"[reaper] error: {e}")
+            log.error("reaper error: %s", e)
         time.sleep(60)
 
 
@@ -143,10 +151,11 @@ def start_reaper():
     """สตาร์ท background thread สำหรับ timeout อัตโนมัติ"""
     t = threading.Thread(target=_reaper_loop, daemon=True)
     t.start()
-    print("[reaper] background reaper started (ตรวจทุก 60 วิ)")
+    log.info("background reaper started (ตรวจทุก 60 วิ)")
 
 
 if __name__ == "__main__":
+    log.info("Lab Manager เริ่มทำงานที่พอร์ต 8000")
     start_reaper()
     # host 0.0.0.0 เพื่อให้ Dashboard (คนละ container/เครื่อง) เรียกเข้ามาได้
     app.run(host="0.0.0.0", port=8000, debug=False)

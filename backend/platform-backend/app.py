@@ -18,8 +18,19 @@ import db
 import lab_client
 import lessons
 import challenges_admin
+from logsetup import setup_logging
+
+log = setup_logging("platform")
 
 app = Flask(__name__)
+
+
+# ----- บันทึก log ทุก request (ยกเว้น preflight OPTIONS) -----
+@app.after_request
+def log_request(resp):
+    if request.method != "OPTIONS":
+        log.info("%s %s -> %s", request.method, request.path, resp.status_code)
+    return resp
 
 
 # ----- CORS: ให้ frontend (คนละ origin) เรียกได้ -----
@@ -205,4 +216,5 @@ def route_stop_lab(container_id):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PLATFORM_PORT", "8001"))
+    log.info("Platform backend เริ่มทำงานที่พอร์ต %d", port)
     app.run(host="0.0.0.0", port=port, debug=False)

@@ -126,6 +126,15 @@ class LabManager:
         ttl_seconds: อายุของ lab (วินาที) default 3600 = 1 ชม.
                      เก็บเป็น expires_at ใน label ให้ตัว cleanup มาเก็บทีหลัง
         """
+        # กันสะสม: ลบ lab เก่าของ user คนนี้ก่อน (1 user มี lab ได้ทีละตัว)
+        # กันกรณีผู้เล่นกด "เริ่มเล่น" ซ้ำหลายด่าน/หลายรอบ แล้ว container ค้างเต็มเครื่อง
+        try:
+            freed = self.reap_user_labs(user_id)
+            if freed:
+                print(f"[cleanup] ลบ lab เก่าของ user {user_id} จำนวน {freed} ตัว ก่อนสร้างใหม่")
+        except Exception as e:
+            print(f"[cleanup] เตือน: ลบ lab เก่าของ user ไม่สำเร็จ: {e}")
+
         flag = self._generate_flag(challenge_id)
 
         # รหัสผ่าน SSH: โหมด dev ใช้รหัสฟิกซ์ (ทดสอบง่าย), โหมดจริงสุ่มต่อ instance
@@ -368,11 +377,35 @@ class LabManager:
         )
         return {"correct": is_correct}
 
+    def reap_user_labs(self, user_id: str) -> int:
+        """
+        ลบ lab เก่าทั้งหมดของ user คนหนึ่ง (เรียกก่อนสร้าง lab ใหม่)
+        ทำให้ 1 user มี lab ได้ทีละตัว กัน container ค้างสะสมต่อคน
+        คืนจำนวน container ที่ลบไป
+        """
+        if not user_id:
+            return 0
+        containers = self.client.containers.list(
+            all=True,
+            filters={"label": [f"{MANAGED_LABEL}={MANAGED_VALUE}", f"user_id={user_id}"]},
+        )
+        removed = 0
+        for c in containers:
+            try:
+                net_name = c.labels.get("network_name")
+                c.remove(force=True)
+                self._remove_network(net_name)
+                removed += 1
+            except (NotFound, APIError):
+                pass
+        return removed
+
     def reap_expired(self):
         """
-        เก็บกวาด container ที่หมดอายุแล้ว (เลย expires_at)
-        ตั้งใจให้ API server เรียกเป็นระยะ (background thread) เพื่อทำ
-        timeout อัตโนมัติ — lab ที่ user ลืมปิด จะถูกลบเองเมื่อหมดเวลา
+        เก็บกวาด container ที่ควรลบ:
+          1) หมดอายุแล้ว (เลย expires_at) — timeout อัตโนมัติ lab ที่ลืมปิด
+          2) crash/หยุดไปแล้ว (status = exited/dead) — เศษที่ค้างจาก container ที่พัง
+        ตั้งใจให้ API server เรียกเป็นระยะ (background thread)
         """
         now = int(time.time())
         containers = self.client.containers.list(
@@ -382,9 +415,14 @@ class LabManager:
         reaped = []
         for c in containers:
             expires_at = c.labels.get("expires_at")
-            if expires_at and now >= int(expires_at):
-                net_name = c.labels.get("network_name")
-                c.remove(force=True)
-                self._remove_network(net_name)
-                reaped.append(c.name)
+            is_expired = bool(expires_at) and now >= int(expires_at)
+            is_dead = c.status in ("exited", "dead")   # container ที่หยุด/พังไปแล้ว
+            if is_expired or is_dead:
+                try:
+                    net_name = c.labels.get("network_name")
+                    c.remove(force=True)
+                    self._remove_network(net_name)
+                    reaped.append(c.name)
+                except (NotFound, APIError):
+                    pass
         return {"reaped": reaped, "count": len(reaped)}
