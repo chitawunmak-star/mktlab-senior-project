@@ -66,7 +66,8 @@ export default function PlayPage() {
 
   // พอได้ข้อมูล lab แล้ว หน่วง 2.5 วิ ค่อยโหลด terminal (ให้ ttyd ข้างใน container พร้อมก่อน)
   useEffect(() => {
-    if (!conn?.term_url) return;
+    // ด่านเว็บรอแค่ web_url ส่วนด่าน OS รอ term_url
+    if (!conn?.web_url && !conn?.term_url) return;
     const t = setTimeout(() => setShowTerm(true), 2500);
     return () => clearTimeout(t);
   }, [conn]);

@@ -206,8 +206,15 @@ class LabManager:
             )
 
             # reload เพื่อดึงข้อมูล port ที่ Docker จัดให้จริง
-            container.reload()
-            ports = self._extract_ports(container, challenge_id)
+            # บางเครื่อง (เช่น Docker Desktop บน Windows) port ยังไม่พร้อมทันที
+            # -> ลองอ่านซ้ำทุก 0.5 วิ สูงสุด ~10 วิ จนกว่าจะได้ port terminal
+            ports = {}
+            for _ in range(20):
+                container.reload()
+                ports = self._extract_ports(container, challenge_id)
+                if "term" in ports:
+                    break
+                time.sleep(0.5)
 
             return {
                 "container_id": container.id[:12],
