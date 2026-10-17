@@ -95,11 +95,11 @@ def create_lab():
 
     try:
         result = manager.start_lab(challenge_id, user_id, ttl_seconds=ttl)
-        log.info("สร้าง lab: challenge=%s user=%s container=%s",
+        log.info("lab created: challenge=%s user=%s container=%s",
                  challenge_id, user_id, result.get("container_id"))
         return jsonify(result), 201
     except RuntimeError as e:
-        log.error("สร้าง lab ล้มเหลว: challenge=%s user=%s err=%s", challenge_id, user_id, e)
+        log.error("lab create failed: challenge=%s user=%s err=%s", challenge_id, user_id, e)
         return jsonify({"error": str(e)}), 500
 
 
@@ -115,7 +115,7 @@ def list_labs():
 def delete_lab(container_id):
     """หยุด+ลบ lab ตาม container_id"""
     result = manager.stop_lab(container_id)
-    log.info("หยุด lab: container=%s status=%s", container_id, result.get("status"))
+    log.info("lab stopped: container=%s status=%s", container_id, result.get("status"))
     return jsonify(result), 200
 
 
@@ -140,7 +140,7 @@ def _reaper_loop():
         try:
             result = manager.reap_expired()
             if result["count"] > 0:
-                log.info("reaper เก็บ lab หมดอายุ/ค้าง %d ตัว: %s",
+                log.info("reaper cleaned %d expired/stale lab(s): %s",
                          result["count"], result["reaped"])
         except Exception as e:
             log.error("reaper error: %s", e)
@@ -151,11 +151,11 @@ def start_reaper():
     """สตาร์ท background thread สำหรับ timeout อัตโนมัติ"""
     t = threading.Thread(target=_reaper_loop, daemon=True)
     t.start()
-    log.info("background reaper started (ตรวจทุก 60 วิ)")
+    log.info("background reaper started (checks every 60s)")
 
 
 if __name__ == "__main__":
-    log.info("Lab Manager เริ่มทำงานที่พอร์ต 8000")
+    log.info("Lab Manager starting on port 8000")
     start_reaper()
     # host 0.0.0.0 เพื่อให้ Dashboard (คนละ container/เครื่อง) เรียกเข้ามาได้
     app.run(host="0.0.0.0", port=8000, debug=False)

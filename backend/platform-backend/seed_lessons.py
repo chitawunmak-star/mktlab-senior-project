@@ -25,7 +25,7 @@ def main():
     )
     for row in LESSONS:
         db.execute(sql, row)
-    print(f"seed สำเร็จ: ใส่/อัปเดต {len(LESSONS)} บทเรียนลงตาราง lessons")
+    print(f"Done - inserted/updated {len(LESSONS)} lessons into the lessons table")
 
 
 if __name__ == "__main__":

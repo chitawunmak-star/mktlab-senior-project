@@ -77,6 +77,8 @@ CHALLENGE_PROFILES = {
     "stored-xss":   {"allow_privesc": False, "needs_internet": False},
     # web (IDOR) — ไม่ต้องยกระดับสิทธิ์
     "idor-files":   {"allow_privesc": False, "needs_internet": False},
+    "cookie-admin":  {"allow_privesc": False, "needs_internet": False},
+    "source-secret":   {"allow_privesc": False, "needs_internet": False},
     # NEW_CHALLENGE_PROFILE — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
@@ -92,6 +94,8 @@ CHALLENGE_WEB_PORT = {
     "sqli-login": 5000,
     "stored-xss": 5001,
     "idor-files": 5002,
+    "cookie-admin": 5003,
+    "source-secret": 5004,
     # NEW_CHALLENGE_WEB_PORT — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 }
 

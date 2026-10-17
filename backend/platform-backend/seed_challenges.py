@@ -13,19 +13,22 @@ from challenges_seed_data import CHALLENGES
 
 SQL = (
     "INSERT INTO challenges "
-    "(id, title, category, difficulty, description, available, sort_order) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+    "(id, title, category, difficulty, description, available, sort_order, image_url) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
     "ON DUPLICATE KEY UPDATE "
     "title=VALUES(title), category=VALUES(category), difficulty=VALUES(difficulty), "
-    "description=VALUES(description), available=VALUES(available), sort_order=VALUES(sort_order)"
+    "description=VALUES(description), available=VALUES(available), sort_order=VALUES(sort_order), "
+    "image_url=VALUES(image_url)"
 )
 
 
 def main():
     for row in CHALLENGES:
+        # รองรับไฟล์เก่าที่ยังไม่มี image_url (7 ช่อง) -> เติม "" ให้ครบ 8 ช่อง
+        row = tuple(row) + ("",) * (8 - len(row))
         db.execute(SQL, row)
         print(f"  seeded: {row[0]}")
-    print(f"เสร็จแล้ว — ใส่ {len(CHALLENGES)} ด่านลงตาราง challenges")
+    print(f"Done - inserted/updated {len(CHALLENGES)} challenges into the challenges table")
 
 
 if __name__ == "__main__":

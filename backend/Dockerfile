@@ -85,6 +85,16 @@ RUN pip install --no-cache-dir -r /app/challenges/cookie-admin/requirements.txt
 COPY challenges/cookie-admin /app/challenges/cookie-admin
 RUN chown -R labuser:labuser /app/challenges/cookie-admin
 
+
+
+
+
+# --- Challenge: source-secret (web, port 5004) ---
+COPY challenges/source-secret/requirements.txt /app/challenges/source-secret/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/source-secret/requirements.txt
+COPY challenges/source-secret /app/challenges/source-secret
+RUN chown -R labuser:labuser /app/challenges/source-secret
+
 # NEW_CHALLENGE_INSTALL — new_challenge.py แทรกบล็อกติดตั้งด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 
 # --- ติดตั้งไฟล์ของ Challenge #2 ---

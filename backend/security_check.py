@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-security_check.py — ตรวจความพร้อมด้านความปลอดภัยก่อน demo / ส่งงานจริง
+security_check.py - pre-demo / pre-release security readiness check.
 
-รันจากโฟลเดอร์ backend:
+Run from the backend folder:
     python security_check.py
 
-เช็คจุดเสี่ยงที่คุยกันไว้: DEV_MODE, secret ที่ยังเป็นค่า default,
-.env หลุดขึ้น git, MySQL เปิด port สาธารณะ ฯลฯ แล้วสรุปเป็น checklist
+Checks the risky spots: DEV_MODE, secrets still at defaults, .env leaking into
+git, exposed MySQL port, etc., then prints a checklist.
 
-ไม่พึ่ง library ภายนอก (อ่านไฟล์ + git อย่างเดียว) — รันได้ทุกเครื่อง
-exit code = 0 ถ้าไม่มี ❌, = 1 ถ้ามีอย่างน้อยหนึ่ง ❌
+No external libraries (reads files + git only) - runs anywhere.
+Exit code = 0 if no FAIL, = 1 if at least one FAIL.
 """
 
 import os
@@ -19,7 +19,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent
 
-# ค่า default ที่ "ต้องเปลี่ยน" ก่อนใช้งานจริง (ตรงกับ .env.example / โค้ด)
+# default values that MUST be changed before real use (match .env.example / code)
 DEFAULTS = {
     "JWT_SECRET": "change_me_to_a_long_random_string_at_least_32_chars",
     "JWT_SECRET_CODE": "dev-jwt-secret-change-me",
@@ -37,7 +37,7 @@ def add(level, message):
 
 
 def parse_env(path: Path) -> dict:
-    """อ่านไฟล์ .env แบบง่ายๆ (KEY=VALUE ต่อบรรทัด)"""
+    """Read a .env file simply (KEY=VALUE per line)."""
     out = {}
     if not path.exists():
         return out
@@ -50,7 +50,7 @@ def parse_env(path: Path) -> dict:
     return out
 
 
-# รวมค่า env ที่มีผลจริง: process env ก่อน แล้วค่อย .env ไฟล์ต่างๆ
+# merge the effective env: process env wins, then the .env files
 _env_files = [
     BACKEND / ".env",
     BACKEND / "lab-manager" / ".env",
@@ -62,24 +62,24 @@ for f in _env_files:
 
 
 def val(name, default=""):
-    """ค่าที่มีผลจริง: process env ชนะ ถ้าไม่มีค่อยดู .env ไฟล์"""
+    """Effective value: process env wins, else the .env files."""
     if name in os.environ:
         return os.environ[name]
     return _merged.get(name, default)
 
 
 # ==========================================================================
-# การตรวจแต่ละข้อ
+# Individual checks
 # ==========================================================================
 
 def check_dev_mode():
     raw = val("LAB_DEV_MODE", "true").strip().lower()
     dev_on = raw not in ("false", "0", "no", "off")
     if dev_on:
-        add("fail", "DEV_MODE เปิดอยู่ — รหัส SSH ฟิกซ์เป็น 'player123' ทุก instance "
-                    "(ตั้ง env LAB_DEV_MODE=false ก่อน demo)")
+        add("fail", "DEV_MODE is ON - SSH password is fixed to 'player123' for every "
+                    "instance (set env LAB_DEV_MODE=false before a demo)")
     else:
-        add("ok", "DEV_MODE ปิดแล้ว (รหัส SSH สุ่มต่อ instance)")
+        add("ok", "DEV_MODE is off (SSH password randomized per instance)")
 
 
 def check_secret(name, label, min_len=0, code_default=None):
@@ -88,24 +88,24 @@ def check_secret(name, label, min_len=0, code_default=None):
     if code_default:
         bad_defaults.add(code_default)
     if not v:
-        add("warn", f"{label} ยังไม่ได้ตั้ง (ใช้ค่า default ในโค้ด) — ตั้งก่อนขึ้น server จริง")
+        add("warn", f"{label} is not set (using the code default) - set it before real deploy")
     elif v in bad_defaults:
-        add("fail", f"{label} ยังเป็นค่าตัวอย่าง — เปลี่ยนเป็นค่าสุ่มของจริง")
+        add("fail", f"{label} is still the example value - change it to a real random value")
     elif min_len and len(v) < min_len:
-        add("warn", f"{label} สั้นไป (ควร ≥ {min_len} ตัวอักษร)")
+        add("warn", f"{label} is short (should be >= {min_len} chars)")
     else:
-        add("ok", f"{label} ตั้งค่าแล้ว")
+        add("ok", f"{label} is set")
 
 
 def check_db_passwords():
-    for name, label in (("MYSQL_ROOT_PASSWORD", "รหัส root ของ MySQL"),
-                        ("MYSQL_PASSWORD", "รหัส user ของแอป")):
+    for name, label in (("MYSQL_ROOT_PASSWORD", "MySQL root password"),
+                        ("MYSQL_PASSWORD", "MySQL app-user password")):
         v = val(name, "")
         if v and v != DEFAULTS.get(name):
-            add("ok", f"{label} เปลี่ยนจากค่าตัวอย่างแล้ว")
+            add("ok", f"{label} changed from the example value")
         else:
-            add("warn", f"{label} ยังเป็นค่าตัวอย่าง — เปลี่ยนก่อนขึ้น server จริง "
-                        "(บนเครื่อง dev ปล่อยได้)")
+            add("warn", f"{label} is still the example value - change before real deploy "
+                        "(fine on a dev machine)")
 
 
 def check_env_not_in_git():
@@ -116,31 +116,31 @@ def check_env_not_in_git():
             cwd=BACKEND, capture_output=True, text=True, timeout=10,
         )
     except (FileNotFoundError, subprocess.SubprocessError):
-        add("warn", "เช็ค git ไม่ได้ (ไม่มี git?) — ตรวจเองว่า .env ไม่ขึ้น repo")
+        add("warn", "could not run git (no git?) - verify .env is not committed yourself")
         return
     tracked = [x for x in r.stdout.splitlines() if x.strip()]
     if tracked:
-        add("fail", f".env ถูก track ใน git: {', '.join(tracked)} — เอาออกด่วน "
-                    "(git rm --cached <ไฟล์>) เพราะมีความลับ")
+        add("fail", f".env is tracked by git: {', '.join(tracked)} - remove it now "
+                    "(git rm --cached <file>), it contains secrets")
     else:
-        add("ok", ".env ไม่ได้อยู่ใน git (ปลอดภัย)")
+        add("ok", ".env is not in git (safe)")
 
 
 def check_gitignore():
     gi = BACKEND.parent / ".gitignore"
     if gi.exists() and ".env" in gi.read_text(encoding="utf-8", errors="ignore"):
-        add("ok", ".gitignore กัน .env ไว้แล้ว")
+        add("ok", ".gitignore already blocks .env")
     else:
-        add("warn", ".gitignore ไม่ได้กัน .env — เพิ่มบรรทัด .env กันพลาด")
+        add("warn", ".gitignore does not block .env - add a '.env' line to be safe")
 
 
 def check_mysql_exposed():
     compose = BACKEND / "docker-compose.db.yml"
     if compose.exists() and '"3306:3306"' in compose.read_text(encoding="utf-8", errors="ignore"):
-        add("warn", "MySQL เปิด port 3306 ออก host — โอเคบนเครื่อง dev "
-                    "แต่ถ้าขึ้น server จริงให้ลบบรรทัด ports 3306 ออก")
+        add("warn", "MySQL exposes port 3306 to the host - fine on a dev machine "
+                    "but remove the ports 3306 line before a real server")
     else:
-        add("ok", "MySQL ไม่ได้เปิด port 3306 สู่ host")
+        add("ok", "MySQL does not expose port 3306 to the host")
 
 
 # ==========================================================================
@@ -157,18 +157,18 @@ def main():
     check_gitignore()
     check_mysql_exposed()
 
-    icon = {"ok": "✅", "warn": "⚠️ ", "fail": "❌"}
-    print("\n=== ตรวจความพร้อมด้านความปลอดภัย (MKTLAB) ===\n")
+    icon = {"ok": "[OK]  ", "warn": "[WARN]", "fail": "[FAIL]"}
+    print("\n=== Security readiness check (MKTLAB) ===\n")
     for level, msg in results:
         print(f"  {icon[level]} {msg}")
 
     n_fail = sum(1 for lv, _ in results if lv == "fail")
     n_warn = sum(1 for lv, _ in results if lv == "warn")
-    print(f"\nสรุป: ❌ {n_fail} เรื่องต้องแก้  |  ⚠️  {n_warn} เรื่องควรดู\n")
+    print(f"\nSummary: {n_fail} must-fix (FAIL)  |  {n_warn} should-review (WARN)\n")
     if n_fail:
-        print("ยังไม่พร้อม demo — แก้ ❌ ให้หมดก่อน")
+        print("Not demo-ready yet - fix all FAIL items first")
     else:
-        print("ผ่านจุดสำคัญแล้ว (ดู ⚠️ ประกอบก่อนขึ้น server จริง)")
+        print("Key items passed (review WARN items before a real server)")
     sys.exit(1 if n_fail else 0)
 
 

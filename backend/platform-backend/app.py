@@ -216,5 +216,5 @@ def route_stop_lab(container_id):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PLATFORM_PORT", "8001"))
-    log.info("Platform backend เริ่มทำงานที่พอร์ต %d", port)
+    log.info("Platform backend starting on port %d", port)
     app.run(host="0.0.0.0", port=port, debug=False)

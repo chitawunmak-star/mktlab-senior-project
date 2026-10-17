@@ -25,7 +25,7 @@ challenges_seed_data.py — ข้อมูลคลังด่านตั้�
 เพิ่ม/แก้ด่านผ่านหน้า Admin แล้วรัน:  python export_challenges.py
 จากนั้น commit ไฟล์นี้ขึ้น git  (เครื่องอื่นรัน python seed_challenges.py เพื่อ sync)
 
-(id, title, category, difficulty, description, available, sort_order)
+(id, title, category, difficulty, description, available, sort_order, image_url)
 """
 
 CHALLENGES = [
@@ -37,7 +37,7 @@ def main():
     try:
         cur = conn.cursor(dictionary=True)
         cur.execute(
-            "SELECT id, title, category, difficulty, description, available, sort_order "
+            "SELECT id, title, category, difficulty, description, available, sort_order, image_url "
             "FROM challenges ORDER BY sort_order ASC, id ASC"
         )
         rows = cur.fetchall()
@@ -45,7 +45,7 @@ def main():
         conn.close()
 
     if not rows:
-        print("⚠️ ไม่พบด่านใน DB เลย — ยกเลิก (ไม่เขียนทับไฟล์)")
+        print("[WARN] no challenges found in DB - aborting (file not overwritten)")
         return
 
     parts = [HEADER]
@@ -58,14 +58,15 @@ def main():
             r["description"] or "",
             bool(r["available"]),
             int(r["sort_order"] or 0),
+            r.get("image_url") or "",
         )
         # repr() สร้าง literal Python ที่ปลอดภัย (escape quote/ไทยให้อัตโนมัติ)
         parts.append("    " + repr(tup) + ",\n")
     parts.append("]\n")
 
     OUT.write_text("".join(parts), encoding="utf-8")
-    print(f"✓ เขียน {len(rows)} ด่านลง {OUT.name} แล้ว")
-    print("  ขั้นต่อไป: git add challenges_seed_data.py && git commit && git push")
+    print(f"OK - wrote {len(rows)} challenges to {OUT.name}")
+    print("  Next: git add challenges_seed_data.py && git commit && git push")
 
 
 if __name__ == "__main__":

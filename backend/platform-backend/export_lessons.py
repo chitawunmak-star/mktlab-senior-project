@@ -42,7 +42,7 @@ def main():
         conn.close()
 
     if not rows:
-        print("⚠️ ไม่พบบทเรียนใน DB เลย — ยกเลิก (ไม่เขียนทับไฟล์)")
+        print("[WARN] no lessons found in DB - aborting (file not overwritten)")
         return
 
     parts = [HEADER]
@@ -64,8 +64,8 @@ def main():
     parts.append("]\n")
 
     OUT.write_text("".join(parts), encoding="utf-8")
-    print(f"✓ เขียน {len(rows)} บทเรียนลง {OUT.name} แล้ว")
-    print("  ขั้นต่อไป: git add lessons_seed_data.py && git commit && git push")
+    print(f"OK - wrote {len(rows)} lessons to {OUT.name}")
+    print("  Next: git add lessons_seed_data.py && git commit && git push")
 
 
 if __name__ == "__main__":
