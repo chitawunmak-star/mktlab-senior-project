@@ -24,14 +24,15 @@
 
 @theme {
   /* สีหลักตามที่กำหนดใน Figma */
-  --color-bg: #f2f4f1;
-  --color-silver: #bebebe;
-  --color-surface: #31302e;
-  --color-ink: #1c1a16;
-  --color-teal: #0b7a72;
-  --color-crimson: #842e2e;
-  --color-ochre: #a9761a;
-  --color-amber: #ffb020;
+  --color-bg: #f2f4f1; /*ขาวอมเทา*/
+  --color-silver: #bebebe; /*เทาอ่อน*/
+  --color-surface: #31302e; /*น้ำตาลอ่อน*/
+  --color-ink: #1c1a16; /*น้ำตาลเข้ม*/
+  --color-teal: #0b7a72; /*เขียว*/
+  --color-crimson: #842e2e; /*แดงเข้ม*/
+  --color-ochre: #a9761a; /*เหลืองเข้ม*/
+  --color-amber: #ffb020; /*เหลืองสว่าง*/
+  --color-purple: #745dc0; /*ม่วง*/
 
   /* Alias เผื่อไฟล์อื่นเรียกใช้ */
   --color-foreground: #f2f4f1;

@@ -1,0 +1,28 @@
+# ==========================================================================
+# ตัวอย่างค่า environment ของ Cyber Range Lab
+#
+# วิธีใช้: ก๊อปไฟล์นี้เป็น .env แล้วใส่ค่าจริง  ->  cp .env.example .env
+# ไฟล์ .env ตัวจริงจะถูก .gitignore กันไว้ ไม่ขึ้น GitHub
+#
+# หมายเหตุ: ในระบบ production จริง (ตอนมี Lab Manager แล้ว) ค่าพวกนี้
+#          Lab Manager จะ generate แบบสุ่มต่อ user/instance ให้อัตโนมัติ
+#          ไฟล์นี้ใช้สำหรับการทดสอบรัน local ด้วยมือเท่านั้น
+# ==========================================================================
+
+# Challenge #1 (SQLi-login): flag ที่จะโชว์เมื่อ bypass login สำเร็จ
+CHALLENGE_FLAG=FLAG{change_me_for_local_testing}
+
+# Challenge #2 (SUID-privesc): รหัสผ่านของ user 'player' สำหรับ login ผ่าน SSH
+SUID_CHALLENGE_PASSWORD=change_me_for_local_testing
+
+# ==========================================================================
+# ฐานข้อมูล MySQL (ใช้โดย backend ของ Platform + Lab)
+# ตอนขึ้น server จริง "ต้อง" เปลี่ยนรหัสพวกนี้เป็นรหัสแข็งแรง
+# ==========================================================================
+# รหัส root ของ MySQL (ใช้เฉพาะงาน admin — แอปไม่ควรใช้ตัวนี้)
+MYSQL_ROOT_PASSWORD=change_me_root_pw
+# ฐานข้อมูลหลักของโปรเจค
+MYSQL_DATABASE=cyber_range
+# user ที่แอป (backend) ใช้เชื่อมต่อจริง (สิทธิ์จำกัดกว่า root)
+MYSQL_USER=cyber_app
+MYSQL_PASSWORD=change_me_app_pw

@@ -1,154 +1,200 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { Target, Zap, Lock } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { apiChallenges, type ChallengeMeta } from "@/lib/api";
+import ChallengeCard, { CATEGORY_CONFIG } from "@/components/ChallengeCard";
 
-// สีป้ายหมวดที่กำหนดเอง (หมวดหลักได้สีประจำ)
-const CATEGORY_STYLE: Record<string, string> = {
-  "SQL Injection": "bg-[#842E2E] text-[#F2F4F1]",
-  XSS: "bg-[#FFB020] text-[#1C1A16]",
-  CSRF: "bg-[#A9761A] text-[#F2F4F1]",
-  IDOR: "bg-[#0B7A72] text-[#F2F4F1]",
-  "OS / Linux": "bg-[#1C1A16] text-[#F2F4F1]",
-};
-
-// จานสีสำรองสำหรับหมวดใหม่ (ที่ admin เพิ่มเอง) — เลือกจากชื่อหมวดแบบคงที่
-// หมวดเดียวกันจะได้สีเดิมเสมอ ไม่สุ่มใหม่ทุกครั้ง
-const FALLBACK_PALETTE = [
-  "bg-[#2E5A84] text-[#F2F4F1]", // น้ำเงิน
-  "bg-[#4A6D4E] text-[#F2F4F1]", // เขียวมอส
-  "bg-[#6E4B8A] text-[#F2F4F1]", // ม่วง
-  "bg-[#6E4B3A] text-[#F2F4F1]", // น้ำตาล
-  "bg-[#A9761A] text-[#F2F4F1]", // ส้มทอง
-  "bg-[#3A6E6A] text-[#F2F4F1]", // เขียวน้ำทะเล
-];
-
-// แปลงชื่อหมวดเป็นตัวเลขคงที่ (hash ง่ายๆ) เพื่อเลือกสีจากจาน
-function hashString(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) {
-    h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  }
-  return h;
-}
-
-function categoryBadge(cat: string): string {
-  if (CATEGORY_STYLE[cat]) return CATEGORY_STYLE[cat];
-  // หมวดใหม่ -> เลือกสีจากจานแบบคงที่ตามชื่อ
-  return FALLBACK_PALETTE[hashString(cat) % FALLBACK_PALETTE.length];
-}
-
-// แปลงระดับความยาก (1-3) เป็นข้อความไทย
-const DIFF_LABEL: Record<number, string> = {
-  1: "ง่าย",
-  2: "ปานกลาง",
-  3: "ยาก",
-};
+const CATEGORY_LIST = ["SQL Injection", "XSS", "CSRF", "IDOR", "OS / Linux"];
 
 export default function ChallengesPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [challenges, setChallenges] = useState<ChallengeMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // ดึงรายการด่านทั้งหมดจาก backend (endpoint นี้ไม่ต้อง login)
+  // State สำหรับค้นหาและกรองหมวดหมู่
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // รองรับกรณีส่ง query ?category=... มาจากลิงก์อื่น
+  useEffect(() => {
+    const catParam = searchParams.get("category");
+    if (catParam && CATEGORY_LIST.includes(catParam)) {
+      setSelectedCategory(catParam);
+    }
+  }, [searchParams]);
+
+  // ปิด Dropdown เมื่อคลิกนอกกล่อง
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // ดึงรายการด่านทั้งหมดจาก backend
   useEffect(() => {
     apiChallenges()
       .then((res) => setChallenges(res.challenges))
       .catch((err) =>
-        setError(err instanceof Error ? err.message : "โหลดรายการด่านไม่สำเร็จ")
+        setError(
+          err instanceof Error ? err.message : "โหลดรายการด่านไม่สำเร็จ",
+        ),
       )
       .finally(() => setLoading(false));
   }, []);
 
+  // กรองด่านตามคำค้นหาและหมวดหมู่ที่เลือก (รองรับแม้มีหมวดใหม่ที่ Admin เพิ่มเข้ามา)
+  const dynamicCategories = Array.from(
+    new Set([...CATEGORY_LIST, ...challenges.map((c) => c.category)]),
+  );
+
+  const filteredChallenges = challenges.filter((c) => {
+    const matchCategory =
+      selectedCategory === "ALL" || c.category === selectedCategory;
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      c.title.toLowerCase().includes(q) ||
+      c.description.toLowerCase().includes(q) ||
+      c.category.toLowerCase().includes(q);
+    return matchCategory && matchSearch;
+  });
+
   return (
-    <div>
-      {/* Header */}
-      <div className="mb-6">
-        <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
-          root@mktlab:~$ ls challenges/
+    <div className="relative flex-1 flex flex-col">
+      {/* ================= ส่วนบน (พื้นหลังสีสว่าง #F2F4F1) ================= */}
+      <div className="pb-8">
+        <div className="mb-7">
+          <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
+            root@mktlab:~$ ls challenges/
+          </div>
+          <h1 className="text-4xl md:text-5xl font-bold text-[#842E2E] tracking-tight">
+            CHALLENGES
+          </h1>
         </div>
-        <h1 className="text-4xl md:text-5xl font-bold text-[#842E2E] tracking-tight">
-          CHALLENGES
-        </h1>
+
+        {/* แถบค้นหา + ปุ่ม Dropdown หมวดหมู่ */}
+        <div className="flex flex-wrap items-center gap-4 md:gap-7">
+          <div className="flex items-center bg-[#31302E] text-[#F2F4F1] rounded-full px-5 py-3 w-full max-w-[520px] shadow-sm">
+            <span className="text-[#FFB020] font-bold text-sm mr-3 select-none">
+              $
+            </span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder='ค้นหาด่าน เช่น "login", "ใบแจ้ง"..'
+              className="w-full bg-transparent text-xs md:text-sm font-bold text-[#F2F4F1] placeholder:text-[#F2F4F1]/75 outline-none"
+            />
+          </div>
+
+          <div className="relative" ref={dropdownRef}>
+            <button
+              type="button"
+              onClick={() => setDropdownOpen((prev) => !prev)}
+              className="inline-flex items-center justify-between gap-3 bg-[#31302E] text-[#F2F4F1] font-bold text-sm md:text-base px-6 py-2.5 rounded-full min-w-[125px] cursor-pointer shadow-sm transition-colors hover:bg-[#1C1A16]"
+            >
+              <span>{selectedCategory}</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform ${
+                  dropdownOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {dropdownOpen && (
+              <div className="absolute left-0 mt-2 w-48 bg-[#BEBEBE] text-[#1C1A16] rounded-xl p-2 shadow-xl z-30 flex flex-col gap-1 border border-[#31302E]/20">
+                {selectedCategory !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory("ALL");
+                      setDropdownOpen(false);
+                    }}
+                    className="w-full text-left px-3.5 py-2 rounded-lg text-xs font-bold transition-colors hover:bg-[#31302E] hover:text-[#F2F4F1] cursor-pointer"
+                  >
+                    ALL
+                  </button>
+                )}
+
+                {dynamicCategories.map((cat) => {
+                  const isSelected = selectedCategory === cat;
+                  const hoverClass =
+                    CATEGORY_CONFIG[cat]?.hoverBg ??
+                    "hover:bg-[#31302E] hover:text-[#F2F4F1]";
+                  const activeClass = isSelected
+                    ? (CATEGORY_CONFIG[cat]?.badgeBg ??
+                      "bg-[#31302E] text-[#F2F4F1]")
+                    : "text-[#1C1A16]";
+
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(cat);
+                        setDropdownOpen(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeClass} ${hoverClass}`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* สถานะโหลด / พลาด */}
-      {loading && (
-        <div className="py-16 text-center font-bold text-[#31302E]">
-          กำลังโหลดรายการด่าน...
-        </div>
-      )}
-      {!loading && error && (
-        <div className="py-16 text-center font-bold text-[#842E2E]">
-          {error}
-        </div>
-      )}
-
-      {/* รายการด่าน */}
-      {!loading && !error && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {challenges.map((c) => (
-            <div
-              key={c.id}
-              className={`bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 flex flex-col gap-3 border border-transparent transition-all ${
-                c.available
-                  ? "hover:border-[#0B7A72] hover:-translate-y-0.5"
-                  : "opacity-70"
-              }`}
-            >
-              {/* หมวด + ความยาก */}
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-md border border-black/20 ${categoryBadge(
-                    c.category
-                  )}`}
-                >
-                  {c.category}
-                </span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFB020]">
-                  <Zap className="w-3.5 h-3.5" />
-                  {DIFF_LABEL[c.difficulty] ?? `ระดับ ${c.difficulty}`}
-                </span>
-              </div>
-
-              {/* ชื่อด่าน */}
-              <h3 className="text-xl font-bold leading-tight">{c.title}</h3>
-
-              {/* คำอธิบาย */}
-              <p className="text-sm font-bold text-[#F2F4F1]/80 leading-relaxed flex-1">
-                {c.description}
-              </p>
-
-              {/* ปุ่มสถานะ */}
-              {c.available ? (
-                <button
-                  type="button"
-                  onClick={() => router.push(`/challenges/${c.id}/play`)}
-                  className="mt-1 inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 rounded-lg transition-colors cursor-pointer"
-                >
-                  <Target className="w-4 h-4" />
-                  เริ่มเล่น
-                </button>
-              ) : (
-                <div className="mt-1 inline-flex items-center justify-center gap-2 bg-[#1C1A16] text-[#F2F4F1]/50 font-bold text-sm py-2.5 rounded-lg">
-                  <Lock className="w-4 h-4" />
-                  เร็วๆ นี้
-                </div>
-              )}
+      {/* ================= ส่วนล่าง (พื้นหลังสีเข้ม #31302E เต็มจอ) ================= */}
+      <div className="relative flex-1 w-screen left-1/2 -translate-x-1/2 bg-[#31302E] text-[#F2F4F1] -mb-8 py-10">
+        <div className="max-w-[1180px] mx-auto px-6 lg:px-12">
+          {loading && (
+            <div className="py-20 text-center font-bold text-[#F2F4F1]">
+              กำลังโหลดรายการด่าน...
             </div>
-          ))}
-        </div>
-      )}
+          )}
 
-      {/* ไม่มีด่านเลย */}
-      {!loading && !error && challenges.length === 0 && (
-        <div className="py-16 text-center font-bold text-[#31302E]/70">
-          ยังไม่มีด่านในระบบ
+          {!loading && error && (
+            <div className="py-20 text-center font-bold text-[#FFB020]">
+              {error}
+            </div>
+          )}
+
+          {/* เรียกใช้ Component <ChallengeCard /> */}
+          {!loading && !error && filteredChallenges.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-[980px]">
+              {filteredChallenges.map((c) => (
+                <ChallengeCard
+                  key={c.id}
+                  challenge={c}
+                  onStart={(id) => router.push(`/challenges/${id}/play`)}
+                />
+              ))}
+            </div>
+          )}
+
+          {!loading && !error && filteredChallenges.length === 0 && (
+            <div className="py-20 text-center font-bold text-[#F2F4F1]/70">
+              ไม่พบด่านที่ตรงกับการค้นหา
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   Target,
   AlertTriangle,
   CheckCircle2,
+  Image as ImageIcon,
 } from "lucide-react";
 import {
   apiLessons,
@@ -31,6 +32,12 @@ import {
   type AdminChallenge,
   type ChallengeInput,
 } from "@/lib/api";
+import {
+  fileToCardImage,
+  getCustomCardImage,
+  resolveChallengeImage,
+  setCustomCardImage,
+} from "@/lib/cardImages";
 
 // ==========================================================================
 // หน้า Admin — มี 2 แท็บ: จัดการบทเรียน / จัดการคลังด่าน
@@ -185,7 +192,7 @@ function LessonsManager() {
 
   function set<K extends keyof LessonFormState>(
     key: K,
-    value: LessonFormState[K]
+    value: LessonFormState[K],
   ) {
     setForm((f) => (f ? { ...f, [key]: value } : f));
   }
@@ -226,8 +233,12 @@ function LessonsManager() {
         จัดการบทเรียนในหน้า Learning Path — เพิ่ม / แก้ / ลบ ได้จากที่นี่
       </p>
 
-      {msg && <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>}
-      {err && <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>}
+      {msg && (
+        <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>
+      )}
+      {err && (
+        <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>
+      )}
 
       {form ? (
         <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
@@ -422,10 +433,13 @@ function LessonsManager() {
 }
 
 // ==========================================================================
-// ส่วนจัดการคลังด่าน (challenges)
+// ส่วนจัดการคลังด่าน (challenges) + เพิ่มการเลือกรูป/เปลี่ยนรูปการ์ด
 // ==========================================================================
 
-type ChallengeFormState = ChallengeInput & { isNew: boolean };
+type ChallengeFormState = ChallengeInput & {
+  isNew: boolean;
+  cardImage: string;
+};
 
 const EMPTY_CHALLENGE: ChallengeFormState = {
   isNew: true,
@@ -436,6 +450,7 @@ const EMPTY_CHALLENGE: ChallengeFormState = {
   description: "",
   available: false,
   sort_order: 0,
+  cardImage: "",
 };
 
 function ChallengesManager() {
@@ -474,6 +489,7 @@ function ChallengesManager() {
       description: c.description,
       available: c.available,
       sort_order: c.sort_order ?? 0,
+      cardImage: getCustomCardImage(c.id),
     });
     setMsg("");
     setErr("");
@@ -481,9 +497,21 @@ function ChallengesManager() {
 
   function set<K extends keyof ChallengeFormState>(
     key: K,
-    value: ChallengeFormState[K]
+    value: ChallengeFormState[K],
   ) {
     setForm((f) => (f ? { ...f, [key]: value } : f));
+  }
+
+  async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // ให้เลือกไฟล์เดิมซ้ำได้
+    if (!file) return;
+    try {
+      set("cardImage", await fileToCardImage(file));
+      setErr("");
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "อัปโหลดรูปไม่สำเร็จ");
+    }
   }
 
   async function save() {
@@ -491,12 +519,17 @@ function ChallengesManager() {
     setSaving(true);
     setErr("");
     setMsg("");
-    const { isNew, ...input } = form;
+    const { isNew, cardImage, ...input } = form;
     try {
       if (isNew) await apiAdminCreateChallenge(input);
       else await apiAdminUpdateChallenge(input.id, input);
+
+      // บันทึกรูปปกการ์ดผูกกับ id ด่าน (ว่าง = ใช้รูปเริ่มต้น)
+      const imageSaved = setCustomCardImage(input.id, cardImage);
+
       setForm(null);
-      setMsg("บันทึกด่านแล้ว ✓");
+      if (imageSaved) setMsg("บันทึกด่านและรูปปกการ์ดแล้ว ✓");
+      else setErr("บันทึกด่านแล้ว แต่เก็บรูปไม่สำเร็จ — ลองเลือกรูปที่เล็กลง");
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
@@ -509,6 +542,7 @@ function ChallengesManager() {
     if (!confirm(`ลบด่าน "${c.title}" ?`)) return;
     try {
       await apiAdminDeleteChallenge(c.id);
+      setCustomCardImage(c.id, "");
       setMsg("ลบแล้ว ✓");
       load();
     } catch (e) {
@@ -516,7 +550,6 @@ function ChallengesManager() {
     }
   }
 
-  // เตือนตอนตั้ง available=true กับด่านที่ยังไม่มีโค้ด lab
   const warnNoCode =
     form &&
     form.available &&
@@ -539,8 +572,12 @@ function ChallengesManager() {
         </span>
       </div>
 
-      {msg && <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>}
-      {err && <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>}
+      {msg && (
+        <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>
+      )}
+      {err && (
+        <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>
+      )}
 
       {form ? (
         <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
@@ -595,6 +632,62 @@ function ChallengesManager() {
             </Field>
           </div>
 
+          {/* ส่วนตั้งค่ารูปปกการ์ด: อัปโหลดจากเครื่องเท่านั้น */}
+          <div className="bg-[#1C1A16] rounded-xl p-4 mb-4">
+            <div className="text-xs font-bold text-[#FFB020] mb-3 flex items-center gap-2">
+              <ImageIcon className="w-4 h-4" />
+              รูปปกการ์ดด่าน
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-4 items-center">
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap gap-2.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#31302E] hover:bg-[#0B7A72] px-3.5 py-2 rounded-lg cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#FFB020]">
+                    <ImageIcon className="w-4 h-4" />
+                    {form.cardImage
+                      ? "เปลี่ยนรูปจากเครื่อง"
+                      : "เลือกรูปจากเครื่อง"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleUploadImage}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {form.cardImage && (
+                    <button
+                      type="button"
+                      onClick={() => set("cardImage", "")}
+                      className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#842E2E] hover:bg-[#842E2E]/80 px-3.5 py-2 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      ลบรูป (ใช้รูปเริ่มต้น)
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#F2F4F1]/60">
+                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ
+                </p>
+              </div>
+
+              {/* ตัวอย่างรูปปก */}
+              <div className="w-full h-28 rounded-lg overflow-hidden bg-[#31302E] border border-[#BEBEBE]/20 flex items-center justify-center">
+                <img
+                  src={
+                    form.cardImage ||
+                    resolveChallengeImage({
+                      id: form.id,
+                      category: form.category,
+                    })
+                  }
+                  alt="ตัวอย่างรูปปกการ์ด"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+          </div>
+
           <Field label="คำอธิบายสั้นๆ (description)">
             <textarea
               className={inputCls}
@@ -621,8 +714,7 @@ function ChallengesManager() {
               <AlertTriangle className="w-5 h-5 text-[#FFB020] shrink-0" />
               <span>
                 id นี้ยังไม่มีโค้ด lab — ตั้งเปิดให้เล่นได้ แต่ผู้เล่นจะกด
-                &quot;เริ่มเล่น&quot; แล้ว error จนกว่าจะมีโค้ด +
-                rebuild image
+                &quot;เริ่มเล่น&quot; แล้ว error จนกว่าจะมีโค้ด + rebuild image
               </span>
             </div>
           )}
@@ -678,39 +770,50 @@ function ChallengesManager() {
                   key={c.id}
                   className="bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center justify-between gap-4"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#FFB020]">
-                        #{c.sort_order ?? 0}
-                      </span>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#F2F4F1]/80">
-                        {c.category}
-                      </span>
-                      <span className="text-[11px] font-bold text-[#FFB020]">
-                        ★{c.difficulty}
-                      </span>
-                      <span className="text-xs text-[#F2F4F1]/50 font-mono">
-                        {c.id}
-                      </span>
+                  <div className="flex items-center gap-4 min-w-0">
+                    {/* รูปตัวอย่างด้านหน้ารายการในหน้า Admin */}
+                    <div className="w-14 h-14 rounded-lg overflow-hidden bg-[#1C1A16] shrink-0">
+                      <img
+                        src={resolveChallengeImage(c)}
+                        alt={c.title}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                    <div className="font-bold mt-1 truncate">{c.title}</div>
-                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                      {c.available ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80]">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          เปิดให้เล่น
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#FFB020]">
+                          #{c.sort_order ?? 0}
                         </span>
-                      ) : (
-                        <span className="text-[11px] font-bold text-[#F2F4F1]/40">
-                          ปิดอยู่
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#F2F4F1]/80">
+                          {c.category}
                         </span>
-                      )}
-                      {!c.playable && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFB020] bg-[#842E2E]/40 px-2 py-0.5 rounded-md">
-                          <AlertTriangle className="w-3 h-3" />
-                          ยังไม่มีโค้ด lab
+                        <span className="text-[11px] font-bold text-[#FFB020]">
+                          ★{c.difficulty}
                         </span>
-                      )}
+                        <span className="text-xs text-[#F2F4F1]/50 font-mono">
+                          {c.id}
+                        </span>
+                      </div>
+                      <div className="font-bold mt-1 truncate">{c.title}</div>
+                      <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                        {c.available ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80]">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            เปิดให้เล่น
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-[#F2F4F1]/40">
+                            ปิดอยู่
+                          </span>
+                        )}
+                        {!c.playable && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFB020] bg-[#842E2E]/40 px-2 py-0.5 rounded-md">
+                            <AlertTriangle className="w-3 h-3" />
+                            ยังไม่มีโค้ด lab
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">

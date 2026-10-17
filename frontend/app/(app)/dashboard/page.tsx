@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Clock, Bookmark, Play } from "lucide-react";
 import { SVG_ASSETS } from "@/lib/assets";
 import { apiDashboard, isLoggedIn, type DashboardData } from "@/lib/api";
+import { resolveChallengeImage } from "@/lib/cardImages";
 
 // เลือกรูปปกด่านจาก "หมวด" (ตอนนี้มีรูปจริง 2 แบบ ใช้เป็นค่าเริ่มต้นไปก่อน)
 function imageForCategory(category: string): string {
@@ -39,7 +40,7 @@ export default function DashboardPage() {
     apiDashboard()
       .then(setData)
       .catch((err) =>
-        setError(err instanceof Error ? err.message : "โหลดข้อมูลไม่สำเร็จ")
+        setError(err instanceof Error ? err.message : "โหลดข้อมูลไม่สำเร็จ"),
       )
       .finally(() => setLoading(false));
   }, [router]);
@@ -76,7 +77,7 @@ export default function DashboardPage() {
     id: c.id,
     title: c.title,
     description: c.description,
-    image: imageForCategory(c.category),
+    image: resolveChallengeImage(c),
   }));
 
   // แท็บ "บันทึก" ยังไม่มีระบบ bookmark -> ว่างไว้ก่อน
