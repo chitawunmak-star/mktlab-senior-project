@@ -17,6 +17,7 @@ import catalog
 import db
 import lab_client
 import lessons
+import challenges_admin
 
 app = Flask(__name__)
 
@@ -63,7 +64,7 @@ def route_dashboard():
 @app.route("/challenges", methods=["GET"])
 def route_challenges():
     """รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก)"""
-    return jsonify({"challenges": catalog.CHALLENGES}), 200
+    return jsonify({"challenges": catalog.all_challenges()}), 200
 
 
 # ----- Lessons (Learning Path) -----
@@ -90,6 +91,31 @@ def route_admin_update_lesson(lesson_id):
 @auth.require_admin
 def route_admin_delete_lesson(lesson_id):
     return lessons.delete_lesson(lesson_id)
+
+
+# ----- Admin: จัดการคลังด่าน (challenges) -----
+@app.route("/admin/challenges", methods=["GET"])
+@auth.require_admin
+def route_admin_list_challenges():
+    return challenges_admin.list_admin()
+
+
+@app.route("/admin/challenges", methods=["POST"])
+@auth.require_admin
+def route_admin_create_challenge():
+    return challenges_admin.create()
+
+
+@app.route("/admin/challenges/<cid>", methods=["PUT"])
+@auth.require_admin
+def route_admin_update_challenge(cid):
+    return challenges_admin.update(cid)
+
+
+@app.route("/admin/challenges/<cid>", methods=["DELETE"])
+@auth.require_admin
+def route_admin_delete_challenge(cid):
+    return challenges_admin.delete(cid)
 
 
 # ==========================================================================

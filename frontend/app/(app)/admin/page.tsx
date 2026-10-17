@@ -10,44 +10,36 @@ import {
   X,
   Loader2,
   Shield,
+  BookOpen,
+  Target,
+  AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 import {
   apiLessons,
   apiAdminCreateLesson,
   apiAdminUpdateLesson,
   apiAdminDeleteLesson,
+  apiAdminChallenges,
+  apiAdminCreateChallenge,
+  apiAdminUpdateChallenge,
+  apiAdminDeleteChallenge,
   isAdmin,
   isLoggedIn,
   type Lesson,
   type LessonInput,
+  type AdminChallenge,
+  type ChallengeInput,
 } from "@/lib/api";
 
-type FormState = LessonInput & { id: number | null };
-
-const EMPTY: FormState = {
-  id: null,
-  slug: "",
-  title: "",
-  category: "",
-  difficulty: "",
-  what: "",
-  why: "",
-  how: "",
-  payload: "",
-  defend: "",
-  challenge_id: "",
-  sort_order: 0,
-};
+// ==========================================================================
+// หน้า Admin — มี 2 แท็บ: จัดการบทเรียน / จัดการคลังด่าน
+// ==========================================================================
 
 export default function AdminPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState<FormState | null>(null); // null = หน้ารายการ
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"lessons" | "challenges">("lessons");
 
   // กัน route: ต้อง login + เป็น admin
   useEffect(() => {
@@ -62,6 +54,98 @@ export default function AdminPage() {
     setReady(true);
   }, [router]);
 
+  if (!ready) return null;
+
+  return (
+    <div className="max-w-[860px]">
+      {/* Header */}
+      <div className="mb-4">
+        <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
+          root@mktlab:~$ sudo admin
+        </div>
+        <h1 className="text-4xl md:text-5xl font-bold text-[#842E2E] tracking-tight flex items-center gap-3">
+          <Shield className="w-9 h-9 text-[#FFB020]" />
+          ADMIN
+        </h1>
+      </div>
+
+      {/* แท็บเลือกว่าจะจัดการอะไร */}
+      <div className="flex gap-2 mb-6">
+        <TabButton
+          active={tab === "lessons"}
+          onClick={() => setTab("lessons")}
+          icon={BookOpen}
+          label="บทเรียน"
+        />
+        <TabButton
+          active={tab === "challenges"}
+          onClick={() => setTab("challenges")}
+          icon={Target}
+          label="คลังด่าน"
+        />
+      </div>
+
+      {tab === "lessons" ? <LessonsManager /> : <ChallengesManager />}
+    </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  icon: Icon,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: typeof BookOpen;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`inline-flex items-center gap-2 font-bold text-sm py-2.5 px-5 rounded-lg cursor-pointer transition-colors ${
+        active
+          ? "bg-[#31302E] text-[#FFB020]"
+          : "bg-[#BEBEBE] text-[#31302E] hover:bg-[#31302E]/10"
+      }`}
+    >
+      <Icon className="w-4 h-4" />
+      {label}
+    </button>
+  );
+}
+
+// ==========================================================================
+// ส่วนจัดการบทเรียน (ย้ายมาจากของเดิม)
+// ==========================================================================
+
+type LessonFormState = LessonInput & { id: number | null };
+
+const EMPTY_LESSON: LessonFormState = {
+  id: null,
+  slug: "",
+  title: "",
+  category: "",
+  difficulty: "",
+  what: "",
+  why: "",
+  how: "",
+  payload: "",
+  defend: "",
+  challenge_id: "",
+  sort_order: 0,
+};
+
+function LessonsManager() {
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState<LessonFormState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
   const load = useCallback(() => {
     setLoading(true);
     apiLessons()
@@ -71,11 +155,11 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (ready) load();
-  }, [ready, load]);
+    load();
+  }, [load]);
 
   function startAdd() {
-    setForm({ ...EMPTY });
+    setForm({ ...EMPTY_LESSON });
     setMsg("");
     setErr("");
   }
@@ -99,7 +183,10 @@ export default function AdminPage() {
     setErr("");
   }
 
-  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
+  function set<K extends keyof LessonFormState>(
+    key: K,
+    value: LessonFormState[K]
+  ) {
     setForm((f) => (f ? { ...f, [key]: value } : f));
   }
 
@@ -133,32 +220,15 @@ export default function AdminPage() {
     }
   }
 
-  if (!ready) return null;
-
   return (
-    <div className="max-w-[860px]">
-      {/* Header */}
-      <div className="mb-4">
-        <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
-          root@mktlab:~$ sudo admin
-        </div>
-        <h1 className="text-4xl md:text-5xl font-bold text-[#842E2E] tracking-tight flex items-center gap-3">
-          <Shield className="w-9 h-9 text-[#FFB020]" />
-          ADMIN
-        </h1>
-        <p className="text-[#31302E] font-bold mt-2">
-          จัดการบทเรียนในหน้า Learning Path — เพิ่ม / แก้ / ลบ ได้จากที่นี่
-        </p>
-      </div>
+    <div>
+      <p className="text-[#31302E] font-bold mb-4">
+        จัดการบทเรียนในหน้า Learning Path — เพิ่ม / แก้ / ลบ ได้จากที่นี่
+      </p>
 
-      {msg && (
-        <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>
-      )}
-      {err && (
-        <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>
-      )}
+      {msg && <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>}
+      {err && <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>}
 
-      {/* ====== โหมดฟอร์ม (เพิ่ม/แก้) ====== */}
       {form ? (
         <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
           <h2 className="text-xl font-bold mb-4">
@@ -283,7 +353,6 @@ export default function AdminPage() {
           </div>
         </div>
       ) : (
-        /* ====== โหมดรายการ ====== */
         <div>
           <button
             type="button"
@@ -301,7 +370,7 @@ export default function AdminPage() {
             </div>
           ) : lessons.length === 0 ? (
             <div className="py-12 text-center font-bold text-[#31302E]/70">
-              ยังไม่มีบทเรียน — กด "เพิ่มบทเรียนใหม่"
+              ยังไม่มีบทเรียน — กด &quot;เพิ่มบทเรียนใหม่&quot;
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -351,6 +420,330 @@ export default function AdminPage() {
     </div>
   );
 }
+
+// ==========================================================================
+// ส่วนจัดการคลังด่าน (challenges)
+// ==========================================================================
+
+type ChallengeFormState = ChallengeInput & { isNew: boolean };
+
+const EMPTY_CHALLENGE: ChallengeFormState = {
+  isNew: true,
+  id: "",
+  title: "",
+  category: "",
+  difficulty: 1,
+  description: "",
+  available: false,
+  sort_order: 0,
+};
+
+function ChallengesManager() {
+  const [items, setItems] = useState<AdminChallenge[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState<ChallengeFormState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+
+  const load = useCallback(() => {
+    setLoading(true);
+    apiAdminChallenges()
+      .then((r) => setItems(r.challenges))
+      .catch((e) => setErr(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"))
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function startAdd() {
+    setForm({ ...EMPTY_CHALLENGE });
+    setMsg("");
+    setErr("");
+  }
+
+  function startEdit(c: AdminChallenge) {
+    setForm({
+      isNew: false,
+      id: c.id,
+      title: c.title,
+      category: c.category,
+      difficulty: c.difficulty,
+      description: c.description,
+      available: c.available,
+      sort_order: c.sort_order ?? 0,
+    });
+    setMsg("");
+    setErr("");
+  }
+
+  function set<K extends keyof ChallengeFormState>(
+    key: K,
+    value: ChallengeFormState[K]
+  ) {
+    setForm((f) => (f ? { ...f, [key]: value } : f));
+  }
+
+  async function save() {
+    if (!form) return;
+    setSaving(true);
+    setErr("");
+    setMsg("");
+    const { isNew, ...input } = form;
+    try {
+      if (isNew) await apiAdminCreateChallenge(input);
+      else await apiAdminUpdateChallenge(input.id, input);
+      setForm(null);
+      setMsg("บันทึกด่านแล้ว ✓");
+      load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(c: AdminChallenge) {
+    if (!confirm(`ลบด่าน "${c.title}" ?`)) return;
+    try {
+      await apiAdminDeleteChallenge(c.id);
+      setMsg("ลบแล้ว ✓");
+      load();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "ลบไม่สำเร็จ");
+    }
+  }
+
+  // เตือนตอนตั้ง available=true กับด่านที่ยังไม่มีโค้ด lab
+  const warnNoCode =
+    form &&
+    form.available &&
+    form.id.trim() !== "" &&
+    !items.find((c) => c.id === form.id)?.playable &&
+    form.isNew;
+
+  return (
+    <div>
+      <p className="text-[#31302E] font-bold mb-2">
+        จัดการคลังด่านในหน้า Challenges — เพิ่ม / แก้ / ลบ ได้จากที่นี่
+      </p>
+      <div className="mb-4 text-sm bg-[#FFB020]/15 border border-[#FFB020]/40 rounded-lg p-3 text-[#31302E] font-medium flex gap-2">
+        <AlertTriangle className="w-5 h-5 text-[#A9761A] shrink-0" />
+        <span>
+          เพิ่มด่านใหม่ในคลังได้ แต่จะ <b>เล่นได้จริง</b> ก็ต่อเมื่อมีโค้ด lab
+          ในโฟลเดอร์ <code className="font-mono">challenges/&lt;id&gt;</code>{" "}
+          แล้ว rebuild Docker image — ด่านที่ยังไม่มีโค้ดจะมีป้าย{" "}
+          <b>&quot;ยังไม่มีโค้ด lab&quot;</b>
+        </span>
+      </div>
+
+      {msg && <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>}
+      {err && <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>}
+
+      {form ? (
+        <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
+          <h2 className="text-xl font-bold mb-4">
+            {form.isNew ? "เพิ่มด่านใหม่" : `แก้ไขด่าน: ${form.id}`}
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <Field label="id (ชื่อโฟลเดอร์ lab — a-z 0-9 และ -) *">
+              <input
+                className={`${inputCls} font-mono disabled:opacity-50`}
+                value={form.id}
+                disabled={!form.isNew}
+                onChange={(e) => set("id", e.target.value)}
+                placeholder="csrf-transfer"
+              />
+            </Field>
+            <Field label="หมวด (category) *">
+              <input
+                className={inputCls}
+                value={form.category}
+                onChange={(e) => set("category", e.target.value)}
+                placeholder="CSRF"
+              />
+            </Field>
+            <Field label="ชื่อด่าน (title) *">
+              <input
+                className={inputCls}
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="โอนเงินข้ามเว็บ (CSRF)"
+              />
+            </Field>
+            <Field label="ความยาก (1=ง่าย 2=กลาง 3=ยาก)">
+              <select
+                className={inputCls}
+                value={form.difficulty}
+                onChange={(e) => set("difficulty", Number(e.target.value))}
+              >
+                <option value={1}>1 — ง่าย</option>
+                <option value={2}>2 — กลาง</option>
+                <option value={3}>3 — ยาก</option>
+              </select>
+            </Field>
+            <Field label="ลำดับการแสดง (เลขน้อยขึ้นก่อน)">
+              <input
+                type="number"
+                className={inputCls}
+                value={form.sort_order}
+                onChange={(e) => set("sort_order", Number(e.target.value))}
+              />
+            </Field>
+          </div>
+
+          <Field label="คำอธิบายสั้นๆ (description)">
+            <textarea
+              className={inputCls}
+              rows={2}
+              value={form.description}
+              onChange={(e) => set("description", e.target.value)}
+            />
+          </Field>
+
+          <label className="flex items-center gap-2.5 mt-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              className="w-5 h-5 accent-[#0B7A72] cursor-pointer"
+              checked={form.available}
+              onChange={(e) => set("available", e.target.checked)}
+            />
+            <span className="text-sm font-bold text-[#F2F4F1]">
+              เปิดให้เล่น (available) — โชว์ปุ่ม &quot;เริ่มเล่น&quot;
+            </span>
+          </label>
+
+          {warnNoCode && (
+            <div className="mt-3 text-sm bg-[#842E2E]/25 border border-[#842E2E]/50 rounded-lg p-3 text-[#F2F4F1] flex gap-2">
+              <AlertTriangle className="w-5 h-5 text-[#FFB020] shrink-0" />
+              <span>
+                id นี้ยังไม่มีโค้ด lab — ตั้งเปิดให้เล่นได้ แต่ผู้เล่นจะกด
+                &quot;เริ่มเล่น&quot; แล้ว error จนกว่าจะมีโค้ด +
+                rebuild image
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3 mt-5">
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer disabled:opacity-60"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              บันทึก
+            </button>
+            <button
+              type="button"
+              onClick={() => setForm(null)}
+              className="inline-flex items-center gap-2 bg-[#1C1A16] text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              ยกเลิก
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div>
+          <button
+            type="button"
+            onClick={startAdd}
+            className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer mb-5"
+          >
+            <Plus className="w-4 h-4" />
+            เพิ่มด่านใหม่
+          </button>
+
+          {loading ? (
+            <div className="flex items-center gap-2 py-12 justify-center text-[#31302E] font-bold">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              กำลังโหลด...
+            </div>
+          ) : items.length === 0 ? (
+            <div className="py-12 text-center font-bold text-[#31302E]/70">
+              ยังไม่มีด่าน — กด &quot;เพิ่มด่านใหม่&quot;
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {items.map((c) => (
+                <div
+                  key={c.id}
+                  className="bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#FFB020]">
+                        #{c.sort_order ?? 0}
+                      </span>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#F2F4F1]/80">
+                        {c.category}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#FFB020]">
+                        ★{c.difficulty}
+                      </span>
+                      <span className="text-xs text-[#F2F4F1]/50 font-mono">
+                        {c.id}
+                      </span>
+                    </div>
+                    <div className="font-bold mt-1 truncate">{c.title}</div>
+                    <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                      {c.available ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80]">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          เปิดให้เล่น
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-bold text-[#F2F4F1]/40">
+                          ปิดอยู่
+                        </span>
+                      )}
+                      {!c.playable && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FFB020] bg-[#842E2E]/40 px-2 py-0.5 rounded-md">
+                          <AlertTriangle className="w-3 h-3" />
+                          ยังไม่มีโค้ด lab
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(c)}
+                      className="inline-flex items-center gap-1.5 bg-[#1C1A16] hover:bg-[#1C1A16]/70 text-[#F2F4F1] font-bold text-xs py-2 px-3 rounded-lg cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      แก้ไข
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove(c)}
+                      className="inline-flex items-center gap-1.5 bg-[#842E2E] hover:bg-[#842E2E]/80 text-[#F2F4F1] font-bold text-xs py-2 px-3 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      ลบ
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================================================
+// ตัวช่วยที่ใช้ร่วมกัน
+// ==========================================================================
 
 const inputCls =
   "w-full bg-[#BEBEBE] text-[#1C1A16] rounded-md px-3 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-[#0B7A72]";

@@ -340,3 +340,66 @@ export async function apiAdminDeleteLesson(
     auth: true,
   });
 }
+
+// --------------------------------------------------------------------------
+// Admin: จัดการคลังด่าน (challenges)
+// --------------------------------------------------------------------------
+
+// ด่านในมุมมอง admin (เพิ่ม playable = มีโค้ด lab จริงไหม)
+export type AdminChallenge = ChallengeMeta & {
+  sort_order?: number;
+  playable: boolean;
+};
+
+// ข้อมูลที่ฟอร์ม admin ส่งไปสร้าง/แก้ด่าน
+export type ChallengeInput = {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: number;
+  description: string;
+  available: boolean;
+  sort_order: number;
+};
+
+/** GET /admin/challenges — คลังด่านทั้งหมด (ต้องเป็น admin) */
+export async function apiAdminChallenges(): Promise<{
+  challenges: AdminChallenge[];
+}> {
+  return apiFetch<{ challenges: AdminChallenge[] }>("/admin/challenges", {
+    auth: true,
+  });
+}
+
+/** POST /admin/challenges — เพิ่มด่าน (ต้องเป็น admin) */
+export async function apiAdminCreateChallenge(
+  input: ChallengeInput
+): Promise<{ message: string; id: string }> {
+  return apiFetch<{ message: string; id: string }>("/admin/challenges", {
+    method: "POST",
+    auth: true,
+    body: input,
+  });
+}
+
+/** PUT /admin/challenges/:id — แก้ด่าน (ต้องเป็น admin) */
+export async function apiAdminUpdateChallenge(
+  id: string,
+  input: ChallengeInput
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/challenges/${id}`, {
+    method: "PUT",
+    auth: true,
+    body: input,
+  });
+}
+
+/** DELETE /admin/challenges/:id — ลบด่าน (ต้องเป็น admin) */
+export async function apiAdminDeleteChallenge(
+  id: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/challenges/${id}`, {
+    method: "DELETE",
+    auth: true,
+  });
+}

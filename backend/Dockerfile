@@ -79,6 +79,14 @@ RUN pip install --no-cache-dir -r /app/challenges/idor-files/requirements.txt
 COPY challenges/idor-files /app/challenges/idor-files
 RUN chown -R labuser:labuser /app/challenges/idor-files
 
+# --- ติดตั้งไฟล์ของ Challenge: cookie-admin (web, port 5003) ---
+COPY challenges/cookie-admin/requirements.txt /app/challenges/cookie-admin/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/cookie-admin/requirements.txt
+COPY challenges/cookie-admin /app/challenges/cookie-admin
+RUN chown -R labuser:labuser /app/challenges/cookie-admin
+
+# NEW_CHALLENGE_INSTALL — new_challenge.py แทรกบล็อกติดตั้งด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
+
 # --- ติดตั้งไฟล์ของ Challenge #2 ---
 # เอา binary ที่ compile แล้วจาก builder stage มาติดตั้งพร้อม SUID bit
 COPY --from=builder /build/sysinfo /usr/local/bin/sysinfo

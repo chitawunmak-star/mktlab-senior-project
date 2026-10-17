@@ -64,6 +64,8 @@ CHALLENGE_PROFILES = {
     "stored-xss":   {"allow_privesc": False, "needs_internet": False},
     # web (IDOR) — ไม่ต้องยกระดับสิทธิ์
     "idor-files":   {"allow_privesc": False, "needs_internet": False},
+    "cookie-admin":   {"allow_privesc": False, "needs_internet": False},
+    # NEW_CHALLENGE_PROFILE — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
 }
@@ -78,7 +80,20 @@ CHALLENGE_WEB_PORT = {
     "sqli-login": 5000,
     "stored-xss": 5001,
     "idor-files": 5002,
+    "cookie-admin": 5003,
+    # NEW_CHALLENGE_WEB_PORT — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 }
+
+
+def _build_port_bindings():
+    """
+    port ที่ต้อง publish ออก host = ทุก web port ของ challenge + SSH(22) + terminal ttyd(7681)
+    ดึงจาก CHALLENGE_WEB_PORT อัตโนมัติ -> เพิ่มด่านเว็บใหม่ไม่ต้องมาแก้ตรงนี้
+    """
+    bindings = {f"{port}/tcp": None for port in CHALLENGE_WEB_PORT.values()}
+    bindings["22/tcp"] = None      # SSH (ด่าน OS)
+    bindings["7681/tcp"] = None    # ttyd terminal ในเว็บ
+    return bindings
 
 
 class LabManager:
@@ -156,10 +171,7 @@ class LabManager:
                 # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
                 # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
                 #   5000=sqli, 5001=xss, 5002=idor, 22=SSH, 7681=terminal (ttyd)
-                ports={
-                    "5000/tcp": None, "5001/tcp": None, "5002/tcp": None,
-                    "22/tcp": None, "7681/tcp": None,
-                },
+                ports=_build_port_bindings(),
 
                 # ----- จำกัดทรัพยากร (กัน resource exhaustion) -----
                 mem_limit="256m",

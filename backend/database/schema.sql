@@ -105,6 +105,31 @@ CREATE TABLE IF NOT EXISTS lessons (
 
 
 -- --------------------------------------------------------------------------
+-- ตาราง challenges — คลังด่าน (แคตตาล็อก)
+-- ย้ายมาจาก catalog.py เพื่อให้ admin เพิ่ม/แก้/ลบ ด่านได้จากหน้าเว็บ
+-- หมายเหตุ: ตั้ง available=TRUE ได้ก็ต่อเมื่อมีโค้ด lab + rebuild image แล้ว
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS challenges (
+    id            VARCHAR(64)  PRIMARY KEY,       -- เช่น 'sqli-login' (ตรงกับโฟลเดอร์ lab)
+    title         VARCHAR(255) NOT NULL,
+    category      VARCHAR(100) NOT NULL,          -- เช่น 'SQL Injection'
+    difficulty    INT NOT NULL DEFAULT 1,         -- 1=ง่าย 2=กลาง 3=ยาก
+    description   TEXT,
+    available     BOOLEAN NOT NULL DEFAULT FALSE, -- เปิดให้เล่นจริงไหม
+    sort_order    INT NOT NULL DEFAULT 0,
+    created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- seed 4 ด่านตั้งต้น (ตรงกับ catalog.py เดิม)
+INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order) VALUES
+    ('sqli-login',   'Login Bypass คลาสสิก',     'SQL Injection', 1, 'ฟอร์ม Login ที่ไม่ได้กรอง input — เจาะเข้าระบบโดยไม่ต้องรู้รหัสผ่าน', TRUE, 1),
+    ('suid-privesc', 'SUID Privilege Escalation', 'OS / Linux',    2, 'ได้ shell สิทธิ์ต่ำแล้ว ยกระดับเป็น root ผ่าน SUID binary ที่ตั้งค่าพลาด', TRUE, 2),
+    ('stored-xss',   'เว็บบอร์ด: Stored XSS',     'XSS',           2, 'ฝัง script ผ่านช่องแสดงความคิดเห็น เพื่อขโมย session ของ admin', TRUE, 3),
+    ('idor-files',   'ใบแจ้งหนี้ของคนอื่น',        'IDOR',          1, 'แก้ไข ID ใน URL เพื่อดูใบแจ้งหนี้ของผู้ใช้คนอื่น', TRUE, 4)
+ON DUPLICATE KEY UPDATE id = id;
+
+
+-- --------------------------------------------------------------------------
 -- ข้อมูลตัวอย่างสำหรับทดสอบ (seed) — ลบออกได้ตอนใช้งานจริง
 -- password_hash ด้านล่างคือ bcrypt ของคำว่า "test1234" (ไว้ทดสอบ login)
 -- --------------------------------------------------------------------------

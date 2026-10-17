@@ -68,14 +68,14 @@ def get_dashboard():
     # ---- นับหมวดที่เคลียร์ครบ ----
     # จับคู่ challenge -> หมวด จากแคตตาล็อก แล้วดูว่าแต่ละหมวดแก้ครบทุกด่านไหม
     by_category = defaultdict(list)       # หมวด -> [challenge_id ทั้งหมดในหมวด]
-    for c in catalog.CHALLENGES:
+    for c in catalog.all_challenges():
         by_category[c["category"]].append(c["id"])
 
     categories_cleared = 0
     for cat, ids in by_category.items():
         if ids and all(cid in solved_set for cid in ids):
             categories_cleared += 1
-    categories_total = len(catalog.CATEGORIES)
+    categories_total = len(catalog.categories())
 
     # ---- ใช้งานล่าสุด + streak ----
     solve_dates = {s["solved_at"].date() for s in solves if s.get("solved_at")}
