@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Target, Zap, Lock } from "lucide-react";
 import { apiChallenges, type ChallengeMeta } from "@/lib/api";
 
-// สีป้ายหมวด (รองรับทั้ง 5 หมวดจาก backend + fallback กันพังถ้ามีหมวดใหม่)
+// สีป้ายหมวดที่กำหนดเอง (หมวดหลักได้สีประจำ)
 const CATEGORY_STYLE: Record<string, string> = {
   "SQL Injection": "bg-[#842E2E] text-[#F2F4F1]",
   XSS: "bg-[#FFB020] text-[#1C1A16]",
@@ -13,8 +13,31 @@ const CATEGORY_STYLE: Record<string, string> = {
   IDOR: "bg-[#0B7A72] text-[#F2F4F1]",
   "OS / Linux": "bg-[#1C1A16] text-[#F2F4F1]",
 };
+
+// จานสีสำรองสำหรับหมวดใหม่ (ที่ admin เพิ่มเอง) — เลือกจากชื่อหมวดแบบคงที่
+// หมวดเดียวกันจะได้สีเดิมเสมอ ไม่สุ่มใหม่ทุกครั้ง
+const FALLBACK_PALETTE = [
+  "bg-[#2E5A84] text-[#F2F4F1]", // น้ำเงิน
+  "bg-[#4A6D4E] text-[#F2F4F1]", // เขียวมอส
+  "bg-[#6E4B8A] text-[#F2F4F1]", // ม่วง
+  "bg-[#6E4B3A] text-[#F2F4F1]", // น้ำตาล
+  "bg-[#A9761A] text-[#F2F4F1]", // ส้มทอง
+  "bg-[#3A6E6A] text-[#F2F4F1]", // เขียวน้ำทะเล
+];
+
+// แปลงชื่อหมวดเป็นตัวเลขคงที่ (hash ง่ายๆ) เพื่อเลือกสีจากจาน
+function hashString(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
 function categoryBadge(cat: string): string {
-  return CATEGORY_STYLE[cat] ?? "bg-[#31302E] text-[#F2F4F1]";
+  if (CATEGORY_STYLE[cat]) return CATEGORY_STYLE[cat];
+  // หมวดใหม่ -> เลือกสีจากจานแบบคงที่ตามชื่อ
+  return FALLBACK_PALETTE[hashString(cat) % FALLBACK_PALETTE.length];
 }
 
 // แปลงระดับความยาก (1-3) เป็นข้อความไทย
@@ -79,7 +102,7 @@ export default function ChallengesPage() {
               {/* หมวด + ความยาก */}
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-md ${categoryBadge(
+                  className={`text-[11px] font-bold px-2.5 py-1 rounded-md border border-black/20 ${categoryBadge(
                     c.category
                   )}`}
                 >
