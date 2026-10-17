@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# ไฟล์ที่รันใน Linux container ต้องเป็น LF เสมอ (แม้ clone บน Windows)
+*.sh   text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf

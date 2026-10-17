@@ -101,7 +101,9 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # --- entrypoint script (generate host key + set password ตอน start) ---
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+# ตัด \r (CRLF จาก Windows/git) ออก ไม่งั้น Linux รันสคริปต์ไม่ได้ -> container ดับทันที
+RUN sed -i 's/\r$//' /entrypoint.sh /etc/supervisor/conf.d/supervisord.conf \
+    && chmod +x /entrypoint.sh
 
 EXPOSE 5000 5001 5002 22 7681
 
