@@ -285,6 +285,44 @@ export async function apiStopLab(
 }
 
 // --------------------------------------------------------------------------
+// Pre-lab gate — คำถามก่อนเข้า lab (สุ่มคำถาม ตอบถูกค่อยเข้า)
+// --------------------------------------------------------------------------
+
+// คำถามที่ backend ส่งมา (ไม่มีเฉลย); choices มีเฉพาะ type === "choice"
+export type PrelabQuestion = {
+  id: string;
+  type: "choice" | "command";
+  prompt: string;
+  choices?: string[];
+};
+
+/** GET /challenges/:id/prelab — สุ่มคำถาม 1 ข้อ (null = ด่านนี้ไม่มีคำถาม ข้ามได้) */
+export async function apiPrelabQuestion(
+  challengeId: string
+): Promise<{ question: PrelabQuestion | null }> {
+  return apiFetch<{ question: PrelabQuestion | null }>(
+    `/challenges/${challengeId}/prelab`,
+    { auth: true }
+  );
+}
+
+/** POST /challenges/:id/prelab/verify — ตรวจคำตอบ (choice ส่ง index, command ส่ง string) */
+export async function apiPrelabVerify(
+  challengeId: string,
+  questionId: string,
+  answer: number | string
+): Promise<{ correct: boolean; hint?: string }> {
+  return apiFetch<{ correct: boolean; hint?: string }>(
+    `/challenges/${challengeId}/prelab/verify`,
+    {
+      method: "POST",
+      auth: true,
+      body: { question_id: questionId, answer },
+    }
+  );
+}
+
+// --------------------------------------------------------------------------
 // Lessons (Learning Path) + Admin CRUD
 // --------------------------------------------------------------------------
 
