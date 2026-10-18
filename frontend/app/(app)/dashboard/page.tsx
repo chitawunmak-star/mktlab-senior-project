@@ -108,7 +108,9 @@ export default function DashboardPage() {
         <div className="flex-1 pb-6 md:pb-4 text-center md:text-left">
           <div className="text-3xl md:text-4xl font-bold text-[#F2F4F1]">
             Hi,{" "}
-            <span className="text-[#FFB020] uppercase">{user.username}</span>
+            <span className="text-[#FFB020] uppercase">
+              {user.display_name || user.username}
+            </span>
           </div>
           <div className="text-base md:text-lg font-bold text-[#F2F4F1] mt-2">
             Ready to heck?

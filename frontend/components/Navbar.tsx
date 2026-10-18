@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Settings, LogOut, Shield } from "lucide-react";
 import Logo from "./Logo";
 import Breadcrumbs from "./Breadcrumbs";
 import { SVG_ASSETS } from "@/lib/assets";
-import { clearToken, isAdmin } from "@/lib/api";
+import { clearToken, isAdmin, getUser } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard" },
@@ -23,12 +23,18 @@ export default function Navbar({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [admin, setAdmin] = useState(false);
+
+  // เช็ค admin + รูปโปรไฟล์ หลัง mount (อ่าน localStorage ได้เฉพาะฝั่ง browser)
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [avatar, setAvatar] = useState<string>(avatarUrl);
 
   useEffect(() => {
-    setAdmin(isAdmin());
-  }, [pathname]);
+    setShowAdmin(isAdmin());
+    // รูปจากบัญชีที่ login อยู่ (ถ้าไม่มีก็ใช้ค่า default ที่ส่งมาทาง prop)
+    setAvatar(getUser()?.avatar || avatarUrl);
+  }, [pathname, avatarUrl]);
 
+  // ฟังก์ชันช่วยปิด Dropdown เมื่อกดเลือกเมนูแล้ว
   const closeDropdown = () => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -39,10 +45,12 @@ export default function Navbar({
     <header className="w-full sticky top-0 z-50">
       {/* ================= DAISYUI NAVBAR ================= */}
       <div className="navbar bg-[#31302E] text-[#F2F4F1] px-6 lg:px-12 min-h-[72px] flex justify-between items-center">
+        {/* Left: Logo (คลิกกลับหน้า Home) */}
         <div className="navbar-start w-auto">
-          <Logo className="text-2xl md:text-[28px]" />
+          <Logo className="font-semibold text-2xl md:text-[28px]" />
         </div>
 
+        {/* Right: Menu Links + Avatar Click Popup */}
         <div className="navbar-end w-auto flex items-center gap-6 lg:gap-9">
           <nav className="hidden md:flex items-center gap-6 lg:gap-8">
             {NAV_LINKS.map(({ href, label }) => {
@@ -63,7 +71,8 @@ export default function Navbar({
               );
             })}
 
-            {admin && (
+            {/* ลิงก์ Admin — โชว์เฉพาะผู้ดูแลระบบ */}
+            {showAdmin && (
               <Link
                 href="/admin"
                 className={`inline-flex items-center gap-1.5 text-[15px] font-bold transition-colors ${
@@ -88,7 +97,7 @@ export default function Navbar({
             >
               <div className="w-11 h-11 rounded-full bg-[#F2F4F1] border-2 border-[#1C1A16] overflow-hidden flex items-center justify-center">
                 <img
-                  src={avatarUrl}
+                  src={avatar}
                   alt="User Avatar"
                   className="w-full h-full object-cover"
                 />
@@ -114,8 +123,8 @@ export default function Navbar({
                   type="button"
                   onClick={() => {
                     closeDropdown();
-                    clearToken();
-                    router.push("/login");
+                    clearToken(); // ล้าง token ออกจาก browser (ออกจากระบบจริง)
+                    router.replace("/login"); // replace: กด back แล้วไม่กลับเข้า dashboard
                   }}
                   className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold rounded-lg hover:bg-[#842E2E] hover:text-[#F2F4F1]"
                 >
@@ -128,7 +137,7 @@ export default function Navbar({
         </div>
       </div>
 
-      {/* เรียกใช้ Component Breadcrumbs ที่เราแยกไว้ */}
+      {/* ================= DAISYUI BREADCRUMBS WITH ICONS ================= */}
       <Breadcrumbs />
     </header>
   );

@@ -133,10 +133,10 @@ def register():
     if db.query_one("SELECT id FROM users WHERE email = %s", (email,)):
         return jsonify({"error": "email นี้ถูกใช้แล้ว"}), 409
 
-    # ---- บันทึก (แฮชรหัสก่อน) ----
+    # ---- บันทึก (แฮชรหัสก่อน) — ตั้ง display_name เริ่มต้น = username ----
     user_id = db.execute(
-        "INSERT INTO users (username, email, password_hash) VALUES (%s, %s, %s)",
-        (username, email, hash_password(password)),
+        "INSERT INTO users (username, email, password_hash, display_name) VALUES (%s, %s, %s, %s)",
+        (username, email, hash_password(password), username),
     )
 
     # user ที่สมัครใหม่เป็นผู้ใช้ธรรมดาเสมอ (is_admin = False)
@@ -144,7 +144,10 @@ def register():
     return jsonify({
         "message": "สมัครสมาชิกสำเร็จ",
         "token": token,
-        "user": {"id": user_id, "username": username, "email": email, "is_admin": False},
+        "user": {
+            "id": user_id, "username": username, "email": email,
+            "is_admin": False, "display_name": username, "avatar": None,
+        },
     }), 201
 
 
@@ -162,7 +165,8 @@ def login():
 
     # หา user ด้วย username หรือ email
     user = db.query_one(
-        "SELECT id, username, email, password_hash, is_admin FROM users WHERE username = %s OR email = %s",
+        "SELECT id, username, email, password_hash, is_admin, display_name, avatar "
+        "FROM users WHERE username = %s OR email = %s",
         (identifier, identifier.lower()),
     )
 
@@ -183,6 +187,8 @@ def login():
             "username": user["username"],
             "email": user["email"],
             "is_admin": is_admin,
+            "display_name": user.get("display_name") or user["username"],
+            "avatar": user.get("avatar"),
         },
     }), 200
 
@@ -194,7 +200,8 @@ def me():
     """
     uid = request.user["user_id"]
     user = db.query_one(
-        "SELECT id, username, email, created_at, last_login_at, is_admin FROM users WHERE id = %s",
+        "SELECT id, username, email, created_at, last_login_at, is_admin, display_name, avatar "
+        "FROM users WHERE id = %s",
         (uid,),
     )
     if not user:
@@ -204,4 +211,73 @@ def me():
         if user.get(k):
             user[k] = user[k].isoformat()
     user["is_admin"] = bool(user.get("is_admin"))
+    user["display_name"] = user.get("display_name") or user["username"]
     return jsonify({"user": user}), 200
+
+
+def update_profile():
+    """
+    PUT /auth/profile  (ต้องแนบ token)
+    body: {"display_name"?, "avatar"?}  — แก้เฉพาะ field ที่ส่งมา
+    - display_name = ชื่อที่โชว์ (ไม่ใช่ username ที่ใช้ login)
+    - avatar = รูปโปรไฟล์ (data URL ที่ย่อแล้ว) หรือ null = เอารูปออก
+    """
+    uid = request.user["user_id"]
+    data = request.get_json(silent=True) or {}
+
+    sets, params = [], []
+    if "display_name" in data:
+        name = (data.get("display_name") or "").strip()
+        if len(name) < 1 or len(name) > 50:
+            return jsonify({"error": "ชื่อที่โชว์ต้องยาว 1-50 ตัวอักษร"}), 400
+        sets.append("display_name = %s")
+        params.append(name)
+    if "avatar" in data:
+        avatar = data.get("avatar")
+        if avatar is not None:
+            if not isinstance(avatar, str) or not avatar.startswith("data:image/"):
+                return jsonify({"error": "รูปโปรไฟล์ไม่ถูกต้อง"}), 400
+            if len(avatar) > 3_000_000:  # กันรูปใหญ่เกิน (~3MB data URL)
+                return jsonify({"error": "รูปใหญ่เกินไป ลองเลือกรูปที่เล็กลง"}), 400
+        sets.append("avatar = %s")
+        params.append(avatar)
+
+    if not sets:
+        return jsonify({"error": "ไม่มีข้อมูลให้แก้"}), 400
+
+    params.append(uid)
+    db.execute(f"UPDATE users SET {', '.join(sets)} WHERE id = %s", tuple(params))
+
+    user = db.query_one(
+        "SELECT id, username, email, is_admin, display_name, avatar FROM users WHERE id = %s",
+        (uid,),
+    )
+    user["is_admin"] = bool(user.get("is_admin"))
+    user["display_name"] = user.get("display_name") or user["username"]
+    return jsonify({"message": "บันทึกโปรไฟล์แล้ว", "user": user}), 200
+
+
+def change_password():
+    """
+    POST /auth/change-password  (ต้องแนบ token)
+    body: {"current_password", "new_password"}
+    """
+    uid = request.user["user_id"]
+    data = request.get_json(silent=True) or {}
+    current = data.get("current_password") or ""
+    new = data.get("new_password") or ""
+
+    if not current or not new:
+        return jsonify({"error": "กรอกรหัสผ่านปัจจุบันและรหัสใหม่"}), 400
+    if len(new) < 8:
+        return jsonify({"error": "รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัวอักษร"}), 400
+
+    row = db.query_one("SELECT password_hash FROM users WHERE id = %s", (uid,))
+    if not row or not verify_password(current, row["password_hash"]):
+        return jsonify({"error": "รหัสผ่านปัจจุบันไม่ถูกต้อง"}), 400
+
+    db.execute(
+        "UPDATE users SET password_hash = %s WHERE id = %s",
+        (hash_password(new), uid),
+    )
+    return jsonify({"message": "เปลี่ยนรหัสผ่านแล้ว"}), 200

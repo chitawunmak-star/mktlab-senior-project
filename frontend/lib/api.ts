@@ -133,6 +133,8 @@ export type User = {
   is_admin?: boolean;
   created_at?: string;
   last_login_at?: string | null;
+  display_name?: string; // ชื่อที่โชว์ (แก้ได้) — ต่างจาก username ที่ใช้ login
+  avatar?: string | null; // รูปโปรไฟล์ (data URL) หรือ null = ใช้รูป default
 };
 
 // บทเรียนในหน้า Learning Path (มาจาก backend /lessons)
@@ -158,7 +160,7 @@ export type AuthResponse = {
 };
 
 export type DashboardData = {
-  user: { username: string };
+  user: { username: string; display_name?: string; avatar?: string | null };
   stats: {
     solved_count: number;
     categories_cleared: number;
@@ -241,6 +243,34 @@ export async function apiMe(): Promise<{ user: User }> {
   return apiFetch<{ user: User }>("/auth/me", { auth: true });
 }
 
+/** PUT /auth/profile — แก้ชื่อที่โชว์ / รูปโปรไฟล์ (ส่งเฉพาะ field ที่อยากแก้) */
+export async function apiUpdateProfile(input: {
+  display_name?: string;
+  avatar?: string | null;
+}): Promise<{ message: string; user: User }> {
+  const res = await apiFetch<{ message: string; user: User }>("/auth/profile", {
+    method: "PUT",
+    auth: true,
+    body: input,
+  });
+  // sync ข้อมูล user ใน localStorage ให้ navbar/dashboard อัปเดตตาม
+  const cur = getUser();
+  if (cur) saveUser({ ...cur, ...res.user });
+  return res;
+}
+
+/** POST /auth/change-password — เปลี่ยนรหัสผ่าน (ต้องรู้รหัสปัจจุบัน) */
+export async function apiChangePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>("/auth/change-password", {
+    method: "POST",
+    auth: true,
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
+
 /** GET /dashboard — ข้อมูลสรุปหน้า dashboard (ต้อง login) */
 export async function apiDashboard(): Promise<DashboardData> {
   return apiFetch<DashboardData>("/dashboard", { auth: true });
@@ -282,6 +312,46 @@ export async function apiStopLab(
     method: "POST",
     auth: true,
   });
+}
+
+// --------------------------------------------------------------------------
+// Pre-lab gate — คำถามก่อนเข้า lab (สุ่มคำถาม ตอบถูกค่อยเข้า)
+// --------------------------------------------------------------------------
+
+// คำถามที่ backend ส่งมา (ไม่มีเฉลย); choices มีเฉพาะ type === "choice"
+// ตัวเลือกถูกสลับตำแหน่งมาแล้ว แต่ละตัวมี key = index เดิม (ส่ง key กลับไปตรวจ)
+export type PrelabChoice = { key: number; text: string };
+export type PrelabQuestion = {
+  id: string;
+  type: "choice" | "command";
+  prompt: string;
+  choices?: PrelabChoice[];
+};
+
+/** GET /challenges/:id/prelab — สุ่มคำถาม 1 ข้อ (null = ด่านนี้ไม่มีคำถาม ข้ามได้) */
+export async function apiPrelabQuestion(
+  challengeId: string
+): Promise<{ question: PrelabQuestion | null }> {
+  return apiFetch<{ question: PrelabQuestion | null }>(
+    `/challenges/${challengeId}/prelab`,
+    { auth: true }
+  );
+}
+
+/** POST /challenges/:id/prelab/verify — ตรวจคำตอบ (choice ส่ง index, command ส่ง string) */
+export async function apiPrelabVerify(
+  challengeId: string,
+  questionId: string,
+  answer: number | string
+): Promise<{ correct: boolean; hint?: string }> {
+  return apiFetch<{ correct: boolean; hint?: string }>(
+    `/challenges/${challengeId}/prelab/verify`,
+    {
+      method: "POST",
+      auth: true,
+      body: { question_id: questionId, answer },
+    }
+  );
 }
 
 // --------------------------------------------------------------------------

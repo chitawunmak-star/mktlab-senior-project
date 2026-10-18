@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,13 +13,19 @@ import {
   Loader2,
   ArrowLeft,
   RefreshCw,
+  HelpCircle,
+  Lightbulb,
+  Send,
 } from "lucide-react";
 import {
   apiStartLab,
   apiSubmitFlag,
   apiStopLab,
+  apiPrelabQuestion,
+  apiPrelabVerify,
   isLoggedIn,
   type LabConnection,
+  type PrelabQuestion,
 } from "@/lib/api";
 
 export default function PlayPage() {
@@ -27,6 +33,22 @@ export default function PlayPage() {
   const challengeId = String(params.id);
   const router = useRouter();
 
+  // phase: "gate" = ตอบคำถามก่อน, "lab" = เข้าทำ lab จริง
+  const [phase, setPhase] = useState<"gate" | "lab">("gate");
+
+  // ----- pre-lab gate -----
+  const [gateLoading, setGateLoading] = useState(true);
+  const [question, setQuestion] = useState<PrelabQuestion | null>(null);
+  const [choiceKey, setChoiceKey] = useState<number | null>(null);
+  const [textAnswer, setTextAnswer] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [gateResult, setGateResult] = useState<{
+    ok: boolean;
+    msg: string;
+    hint?: string;
+  } | null>(null);
+
+  // ----- lab -----
   const [conn, setConn] = useState<LabConnection | null>(null);
   const [starting, setStarting] = useState(true);
   const [startError, setStartError] = useState("");
@@ -39,38 +61,80 @@ export default function PlayPage() {
   const [solved, setSolved] = useState(false);
   const [stopping, setStopping] = useState(false);
 
-  // terminal ในเว็บ: หน่วงก่อนโหลด (ให้ ttyd พร้อม) + key ไว้สั่งรีโหลด iframe
   const [showTerm, setShowTerm] = useState(false);
   const [termKey, setTermKey] = useState(0);
 
-  // กันไม่ให้สร้าง lab ซ้ำ (React dev mode เรียก effect 2 ครั้ง)
   const startedRef = useRef(false);
 
+  // ---- ขั้นแรก: ตรวจ login + ดึงคำถามก่อนเข้า lab ----
   useEffect(() => {
     if (!isLoggedIn()) {
       router.replace("/login");
       return;
     }
+    apiPrelabQuestion(challengeId)
+      .then((r) => {
+        if (!r.question) {
+          setPhase("lab"); // ด่านนี้ไม่มีคำถาม -> เข้า lab เลย
+        } else {
+          setQuestion(r.question);
+        }
+      })
+      .catch(() => setPhase("lab")) // ดึงคำถามพลาด -> ไม่บล็อกการเล่น
+      .finally(() => setGateLoading(false));
+  }, [challengeId, router]);
+
+  // ---- พอผ่าน gate (phase = lab) ค่อยสร้าง lab ----
+  useEffect(() => {
+    if (phase !== "lab") return;
     if (startedRef.current) return;
     startedRef.current = true;
 
     apiStartLab(challengeId)
       .then(setConn)
       .catch((err) =>
-        setStartError(
-          err instanceof Error ? err.message : "สร้าง lab ไม่สำเร็จ"
-        )
+        setStartError(err instanceof Error ? err.message : "สร้าง lab ไม่สำเร็จ")
       )
       .finally(() => setStarting(false));
-  }, [challengeId, router]);
+  }, [phase, challengeId]);
 
-  // พอได้ข้อมูล lab แล้ว หน่วง 2.5 วิ ค่อยโหลด terminal (ให้ ttyd ข้างใน container พร้อมก่อน)
+  // ---- หน่วงก่อนโหลด iframe (ให้ service ใน container พร้อม) ----
   useEffect(() => {
-    // ด่านเว็บรอแค่ web_url ส่วนด่าน OS รอ term_url
     if (!conn?.web_url && !conn?.term_url) return;
     const t = setTimeout(() => setShowTerm(true), 2500);
     return () => clearTimeout(t);
   }, [conn]);
+
+  const submitGate = useCallback(async () => {
+    if (!question) return;
+    const answer: number | string =
+      question.type === "choice" ? (choiceKey ?? -1) : textAnswer.trim();
+    if (question.type === "choice" && choiceKey === null) return;
+    if (question.type === "command" && !textAnswer.trim()) return;
+
+    setChecking(true);
+    setGateResult(null);
+    try {
+      const r = await apiPrelabVerify(challengeId, question.id, answer);
+      if (r.correct) {
+        setGateResult({ ok: true, msg: "ตอบถูก! กำลังเข้า Lab..." });
+        setTimeout(() => setPhase("lab"), 800);
+      } else {
+        setGateResult({
+          ok: false,
+          msg: "ยังไม่ถูก ลองอีกครั้ง",
+          hint: r.hint,
+        });
+      }
+    } catch (err) {
+      setGateResult({
+        ok: false,
+        msg: err instanceof Error ? err.message : "ตรวจคำตอบไม่สำเร็จ",
+      });
+    } finally {
+      setChecking(false);
+    }
+  }, [question, choiceKey, textAnswer, challengeId]);
 
   async function handleSubmitFlag(e: React.FormEvent) {
     e.preventDefault();
@@ -101,13 +165,154 @@ export default function PlayPage() {
       try {
         await apiStopLab(conn.container_id);
       } catch {
-        // ถ้าหยุดไม่สำเร็จก็ปล่อยให้ reaper ฝั่ง lab ลบเองตาม ttl
+        /* ปล่อยให้ reaper ลบเองตาม ttl */
       }
     }
     router.push("/challenges");
   }
 
-  // ---- กำลังสร้าง lab (Docker ใช้เวลาหลายวินาที) ----
+  // ======================================================================
+  // โหมด GATE — ตอบคำถามก่อนเข้า lab
+  // ======================================================================
+  if (phase === "gate") {
+    return (
+      <div className="max-w-[720px]">
+        <div className="mb-6">
+          <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
+            root@mktlab:~$ quiz {challengeId}
+          </div>
+          <h1 className="text-3xl md:text-4xl font-bold text-[#842E2E] tracking-tight">
+            ก่อนเข้า Lab
+          </h1>
+          <p className="text-[#31302E] font-bold mt-2">
+            ตอบคำถามให้ถูกก่อน เพื่อทวนความเข้าใจก่อนลงมือทำจริง
+          </p>
+        </div>
+
+        {gateLoading ? (
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-[#31302E]">
+            <Loader2 className="w-7 h-7 animate-spin text-[#0B7A72]" />
+            <div className="font-bold">กำลังสุ่มคำถาม...</div>
+          </div>
+        ) : question ? (
+          <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
+            <div className="flex items-start gap-3 mb-5">
+              <HelpCircle className="w-6 h-6 text-[#FFB020] shrink-0 mt-0.5" />
+              <h2 className="text-lg font-bold leading-snug">
+                {question.prompt}
+              </h2>
+            </div>
+
+            {/* ---- แบบตัวเลือก ---- */}
+            {question.type === "choice" && question.choices && (
+              <div className="flex flex-col gap-2.5">
+                {question.choices.map((c) => {
+                  const active = choiceKey === c.key;
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => {
+                        setChoiceKey(c.key);
+                        setGateResult(null);
+                      }}
+                      className={`text-left px-4 py-3 rounded-xl text-sm font-bold border-2 transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#0B7A72] border-[#0B7A72] text-[#F2F4F1]"
+                          : "bg-[#1C1A16] border-transparent text-[#F2F4F1]/90 hover:border-[#0B7A72]"
+                      }`}
+                    >
+                      {c.text}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ---- แบบพิมพ์คำตอบ/คำสั่ง ---- */}
+            {question.type === "command" && (
+              <div>
+                <input
+                  type="text"
+                  value={textAnswer}
+                  onChange={(e) => {
+                    setTextAnswer(e.target.value);
+                    setGateResult(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") submitGate();
+                  }}
+                  placeholder="พิมพ์คำตอบ / คำสั่งที่นี่..."
+                  className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/50 rounded-md px-4 py-3 text-sm font-mono font-bold outline-none focus:ring-2 focus:ring-[#0B7A72]"
+                />
+                <p className="text-[11px] text-[#F2F4F1]/50 mt-1.5">
+                  พิมพ์ได้อิสระ — ระบบจะดูว่าคำตอบของคุณถูกต้องไหม
+                </p>
+              </div>
+            )}
+
+            {/* ---- ผลการตรวจ + hint ---- */}
+            {gateResult && (
+              <div className="mt-4">
+                <div
+                  className={`flex items-center gap-2 text-sm font-bold ${
+                    gateResult.ok ? "text-[#4ADE80]" : "text-[#FFB020]"
+                  }`}
+                >
+                  {gateResult.ok ? (
+                    <Check className="w-5 h-5" />
+                  ) : (
+                    <X className="w-5 h-5" />
+                  )}
+                  {gateResult.msg}
+                </div>
+                {gateResult.hint && (
+                  <div className="flex items-start gap-2 text-xs font-bold text-[#FFB020]/90 mt-2 bg-[#1C1A16] rounded-lg px-3 py-2">
+                    <Lightbulb className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>ใบ้: {gateResult.hint}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3 mt-6">
+              <button
+                type="button"
+                onClick={submitGate}
+                disabled={
+                  checking ||
+                  gateResult?.ok ||
+                  (question.type === "choice"
+                    ? choiceKey === null
+                    : !textAnswer.trim())
+                }
+                className="inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {checking ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                {checking ? "กำลังตรวจ..." : "ตอบ"}
+              </button>
+              <Link
+                href="/challenges"
+                className="inline-flex items-center gap-2 bg-[#1C1A16] text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                ยกเลิก
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // ======================================================================
+  // โหมด LAB — เข้าทำ lab จริง (หลังผ่าน gate)
+  // ======================================================================
+
   if (starting) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center py-24 gap-3 text-[#31302E]">
@@ -117,7 +322,6 @@ export default function PlayPage() {
     );
   }
 
-  // ---- สร้าง lab พลาด ----
   if (startError || !conn) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
@@ -136,7 +340,6 @@ export default function PlayPage() {
   }
 
   const sshPort = conn.ports?.ssh;
-  // ด่านเว็บ (มี web_url) -> ฝังเว็บเป้าหมาย / ด่าน OS (ไม่มี web_url) -> โชว์ terminal
   const isWeb = !!conn.web_url;
 
   return (
@@ -151,7 +354,6 @@ export default function PlayPage() {
         </h1>
       </div>
 
-      {/* แถบสถานะ solved */}
       {solved && (
         <div className="mb-6 bg-[#0B7A72] text-[#F2F4F1] rounded-xl px-5 py-4 flex items-center gap-3 font-bold">
           <Check className="w-6 h-6" />
@@ -159,7 +361,6 @@ export default function PlayPage() {
         </div>
       )}
 
-      {/* ช่องทางเข้าเป้าหมาย — ปรับตามชนิดด่าน (เว็บ -> ฝังเว็บ / OS -> terminal) */}
       <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h2 className="text-lg font-bold flex items-center gap-2">
@@ -177,7 +378,6 @@ export default function PlayPage() {
           </h2>
 
           <div className="flex items-center gap-3">
-            {/* เว็บ: เปิดแท็บใหม่เผื่ออยากดูเต็มจอ */}
             {isWeb && conn.web_url && (
               <a
                 href={conn.web_url}
@@ -189,7 +389,6 @@ export default function PlayPage() {
                 เปิดแท็บใหม่
               </a>
             )}
-            {/* โหลดใหม่ เผื่อกรอบว่างตอนโหลดครั้งแรก (service ยังไม่พร้อม) */}
             <button
               type="button"
               onClick={() => {
@@ -204,7 +403,6 @@ export default function PlayPage() {
           </div>
         </div>
 
-        {/* กรอบฝัง: เว็บเป้าหมาย หรือ terminal (เลือกตามด่าน) + หน่วงให้ service พร้อมก่อน */}
         {showTerm ? (
           <iframe
             key={termKey}
@@ -227,7 +425,6 @@ export default function PlayPage() {
           </div>
         )}
 
-        {/* ด่าน OS: โชว์ข้อมูล SSH เป็นทางเลือก (ด่านเว็บไม่ต้องมี) */}
         {!isWeb && sshPort && (
           <div className="bg-[#1C1A16] rounded-xl p-4 font-mono text-sm mt-4">
             <div className="flex items-center gap-2 text-[#FFB020] font-bold mb-2 font-sans">
@@ -264,7 +461,6 @@ export default function PlayPage() {
             className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/50 rounded-md px-4 py-3 text-sm font-mono font-bold outline-none focus:ring-2 focus:ring-[#0B7A72] disabled:opacity-60"
           />
 
-          {/* ผลการตรวจ */}
           {result && (
             <div
               className={`flex items-center gap-2 text-sm font-bold ${

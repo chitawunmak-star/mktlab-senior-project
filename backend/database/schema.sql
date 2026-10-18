@@ -34,7 +34,12 @@ CREATE TABLE IF NOT EXISTS users (
     last_login_at TIMESTAMP NULL,
 
     -- สิทธิ์แอดมิน (TRUE = เข้าหน้า admin จัดการบทเรียน/คลังได้)
-    is_admin      BOOLEAN NOT NULL DEFAULT FALSE
+    is_admin      BOOLEAN NOT NULL DEFAULT FALSE,
+
+    -- ชื่อที่โชว์ (แก้ได้ในหน้าตั้งค่า) — ต่างจาก username ที่ใช้ login (แก้ไม่ได้)
+    display_name  VARCHAR(100) NOT NULL DEFAULT '',
+    -- รูปโปรไฟล์ เก็บเป็น data URL ที่ย่อแล้ว (ว่าง = ใช้รูป default)
+    avatar        MEDIUMTEXT
 ) ENGINE=InnoDB;
 
 

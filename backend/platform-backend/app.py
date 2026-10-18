@@ -18,6 +18,7 @@ import db
 import lab_client
 import lessons
 import challenges_admin
+import prelab
 from logsetup import setup_logging
 
 log = setup_logging("platform")
@@ -62,6 +63,18 @@ def route_login():
 @auth.require_auth
 def route_me():
     return auth.me()
+
+
+@app.route("/auth/profile", methods=["PUT"])
+@auth.require_auth
+def route_update_profile():
+    return auth.update_profile()
+
+
+@app.route("/auth/change-password", methods=["POST"])
+@auth.require_auth
+def route_change_password():
+    return auth.change_password()
 
 
 # ----- Dashboard -----
@@ -133,6 +146,21 @@ def route_admin_delete_challenge(cid):
 # Lab — เริ่มเล่น / ส่ง flag / หยุด lab
 # frontend คุยกับ endpoint พวกนี้ แล้ว Platform ไปเรียก Lab Manager ให้
 # ==========================================================================
+
+
+# ----- Pre-lab gate: คำถามก่อนเข้า lab -----
+@app.route("/challenges/<cid>/prelab", methods=["GET"])
+@auth.require_auth
+def route_prelab(cid):
+    """สุ่มคำถาม 1 ข้อของด่านนี้ (ไม่ส่งเฉลย) — ถ้าด่านไม่มีคำถามคืน null"""
+    return prelab.get_question(cid)
+
+
+@app.route("/challenges/<cid>/prelab/verify", methods=["POST"])
+@auth.require_auth
+def route_prelab_verify(cid):
+    """ตรวจคำตอบคำถามก่อนเข้า lab"""
+    return prelab.verify(cid)
 
 
 @app.route("/challenges/<cid>/start", methods=["POST"])
