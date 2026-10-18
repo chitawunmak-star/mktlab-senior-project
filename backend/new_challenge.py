@@ -262,17 +262,7 @@ def main():
     _add_to_builtin_playable(cid)
 
     # ----- summary + next steps -----
-    print(f"""
-DONE - challenge "{cid}" is wired in.
-
-Next steps:
-  1. Write the real vulnerability in  challenges/{cid}/app.py
-  2. Rebuild image:   docker build -t cyber-range-lab:dev .
-  3. Restart Lab Manager (Ctrl+C then python api.py) and Platform (python app.py)
-  4. Admin page -> Challenges -> add challenge id "{cid}" and tick "available"
-     (suggested values: title="{title}", category="{category}",
-      difficulty={args.difficulty})
-""")
+ 
 
 
 def _add_to_builtin_playable(cid: str):

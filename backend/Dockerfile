@@ -89,6 +89,8 @@ RUN chown -R labuser:labuser /app/challenges/cookie-admin
 
 
 
+
+
 # --- Challenge: source-secret (web, port 5004) ---
 COPY challenges/source-secret/requirements.txt /app/challenges/source-secret/requirements.txt
 RUN pip install --no-cache-dir -r /app/challenges/source-secret/requirements.txt
