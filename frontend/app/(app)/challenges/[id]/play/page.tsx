@@ -39,7 +39,7 @@ export default function PlayPage() {
   // ----- pre-lab gate -----
   const [gateLoading, setGateLoading] = useState(true);
   const [question, setQuestion] = useState<PrelabQuestion | null>(null);
-  const [choiceIdx, setChoiceIdx] = useState<number | null>(null);
+  const [choiceKey, setChoiceKey] = useState<number | null>(null);
   const [textAnswer, setTextAnswer] = useState("");
   const [checking, setChecking] = useState(false);
   const [gateResult, setGateResult] = useState<{
@@ -108,8 +108,8 @@ export default function PlayPage() {
   const submitGate = useCallback(async () => {
     if (!question) return;
     const answer: number | string =
-      question.type === "choice" ? (choiceIdx ?? -1) : textAnswer.trim();
-    if (question.type === "choice" && choiceIdx === null) return;
+      question.type === "choice" ? (choiceKey ?? -1) : textAnswer.trim();
+    if (question.type === "choice" && choiceKey === null) return;
     if (question.type === "command" && !textAnswer.trim()) return;
 
     setChecking(true);
@@ -134,7 +134,7 @@ export default function PlayPage() {
     } finally {
       setChecking(false);
     }
-  }, [question, choiceIdx, textAnswer, challengeId]);
+  }, [question, choiceKey, textAnswer, challengeId]);
 
   async function handleSubmitFlag(e: React.FormEvent) {
     e.preventDefault();
@@ -206,14 +206,14 @@ export default function PlayPage() {
             {/* ---- แบบตัวเลือก ---- */}
             {question.type === "choice" && question.choices && (
               <div className="flex flex-col gap-2.5">
-                {question.choices.map((c, i) => {
-                  const active = choiceIdx === i;
+                {question.choices.map((c) => {
+                  const active = choiceKey === c.key;
                   return (
                     <button
-                      key={i}
+                      key={c.key}
                       type="button"
                       onClick={() => {
-                        setChoiceIdx(i);
+                        setChoiceKey(c.key);
                         setGateResult(null);
                       }}
                       className={`text-left px-4 py-3 rounded-xl text-sm font-bold border-2 transition-colors cursor-pointer ${
@@ -222,7 +222,7 @@ export default function PlayPage() {
                           : "bg-[#1C1A16] border-transparent text-[#F2F4F1]/90 hover:border-[#0B7A72]"
                       }`}
                     >
-                      {c}
+                      {c.text}
                     </button>
                   );
                 })}
@@ -283,7 +283,7 @@ export default function PlayPage() {
                   checking ||
                   gateResult?.ok ||
                   (question.type === "choice"
-                    ? choiceIdx === null
+                    ? choiceKey === null
                     : !textAnswer.trim())
                 }
                 className="inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"

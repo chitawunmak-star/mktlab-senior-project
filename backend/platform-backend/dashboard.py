@@ -46,6 +46,12 @@ def get_dashboard():
     """GET /dashboard — คืนข้อมูลสรุปทั้งหมดของ user ที่ login อยู่"""
     uid = request.user["user_id"]
     username = request.user["username"]
+    # ดึงชื่อที่โชว์ (display_name) + รูปโปรไฟล์ จาก DB (ไม่มีก็ใช้ username)
+    prof = db.query_one(
+        "SELECT display_name, avatar FROM users WHERE id = %s", (uid,)
+    ) or {}
+    display_name = prof.get("display_name") or username
+    avatar = prof.get("avatar")
 
     # ---- ดึงรายการที่ user แก้สำเร็จทั้งหมด (challenge_id + วันที่) ----
     conn = db.get_conn()
@@ -96,7 +102,7 @@ def get_dashboard():
             })
 
     return jsonify({
-        "user": {"username": username},
+        "user": {"username": username, "display_name": display_name, "avatar": avatar},
         "stats": {
             "solved_count": solved_count,
             "categories_cleared": categories_cleared,

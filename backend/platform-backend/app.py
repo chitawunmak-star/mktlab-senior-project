@@ -65,6 +65,18 @@ def route_me():
     return auth.me()
 
 
+@app.route("/auth/profile", methods=["PUT"])
+@auth.require_auth
+def route_update_profile():
+    return auth.update_profile()
+
+
+@app.route("/auth/change-password", methods=["POST"])
+@auth.require_auth
+def route_change_password():
+    return auth.change_password()
+
+
 # ----- Dashboard -----
 @app.route("/dashboard", methods=["GET"])
 @auth.require_auth

@@ -1,22 +1,22 @@
 """
 prelab_questions.py — คลังคำถาม "ก่อนเข้า Lab" (pre-lab gate)
 
-แต่ละด่านมีคำถามหลายข้อ ระบบจะสุ่มมา 1 ข้อก่อนให้ผู้เล่นเข้า lab
-ตอบถูกถึงจะเข้าได้ — เป็นการทวนความเข้าใจก่อนลงมือทำจริง
+แต่ละด่านมี 4 ข้อ ระบบสุ่มมา 1 ข้อก่อนให้เข้า lab (ตัวเลือกจะสลับที่ทุกครั้ง)
 
 ชนิดคำถาม (type):
   - "choice"  : ตัวเลือก — answer = index ของตัวเลือกที่ถูก (เริ่มที่ 0)
-  - "command" : พิมพ์คำตอบ/คำสั่ง — answer = list ของคำตอบที่รับได้
-                match="contains" = ผู้เล่นพิมพ์มีคำตอบนั้นอยู่ก็ผ่าน (ยืดหยุ่น)
-                match="exact" (ค่าเริ่มต้น) = ต้องตรงกัน (ปรับช่องว่าง/ตัวพิมพ์ให้แล้ว)
+                *** ตำแหน่งตัวเลือกจะถูกสลับตอนส่งให้ผู้เล่น (ดู prelab.py) ***
+  - "command" : พิมพ์คำตอบ/คำสั่ง — เช็คได้ 3 แบบ (ใช้ร่วมกันได้):
+        answer  = list คำตอบที่รับได้ (match "exact" หรือ "contains")
+        pattern = regex รูปแบบคำตอบ (เทียบกับข้อความที่ปรับเป็นพิมพ์เล็กแล้ว)
+                  -> ใช้กับคำตอบที่ "ไม่ตายตัว" เช่น ' OR 1=1 / ' OR 2=2 ถูกทั้งคู่
 
-*** เฉลย (answer) ไม่เคยถูกส่งไปที่ frontend — ตรวจที่ server เท่านั้น ***
-
-ด่านที่ไม่มีคำถามในนี้ = ข้าม gate (เข้า lab ได้เลย)
+*** เฉลยไม่เคยถูกส่งไป frontend — ตรวจที่ server เท่านั้น ***
+ด่านที่ไม่มีในนี้ = ข้าม gate เข้า lab เลย
 """
 
 PRELAB_QUESTIONS = {
-    # ------------------------------------------------------------------ SQLi
+    # ================================================================= SQLi
     "sqli-login": [
         {
             "id": "sqli-c1", "type": "choice",
@@ -32,13 +32,34 @@ PRELAB_QUESTIONS = {
         },
         {
             "id": "sqli-t1", "type": "command",
-            "prompt": "พิมพ์ payload ที่ใส่ในช่อง username เพื่อ bypass login (ตัวอย่าง 1 แบบ)",
-            "answer": ["' or '1'='1", "' or 1=1--", "admin'--", "' or '1'='1'--", "' or '1'='1' --"],
+            "prompt": "พิมพ์ payload ที่ทำให้เงื่อนไข login เป็นจริงเสมอ (เช่นแนว ' OR 1=1)",
+            # ใช้ regex: รับทุกแบบ ' or X=X เช่น 1=1, 2=2, 'a'='a'  + เผื่อ bypass แบบ admin'--
+            "pattern": r"['\"]\s*or\s+(['\"]?)([a-z0-9]+)\1\s*=\s*\1\2\1",
+            "answer": ["admin'--", "admin' --", "admin'#"],
             "match": "contains",
-            "hint": "ทำให้เงื่อนไขเป็นจริงเสมอ แล้วปิดท้ายส่วนที่เหลือด้วยคอมเมนต์ (--)",
+            "hint": "ทำให้สองฝั่งของ = เท่ากันเสมอ เช่น 1=1 แล้วขึ้นต้นด้วย ' เพื่อแหกออกจากสตริง",
+        },
+        {
+            "id": "sqli-c2", "type": "choice",
+            "prompt": "วิธีป้องกัน SQL Injection ที่ถูกต้องที่สุดคือ?",
+            "choices": [
+                "ใช้ Parameterized Query (แยกคำสั่งกับข้อมูลออกจากกัน)",
+                "ห้ามผู้ใช้พิมพ์ภาษาอังกฤษ",
+                "เปลี่ยนสีปุ่ม login",
+                "ตั้งรหัสผ่านให้ยาวขึ้น",
+            ],
+            "answer": 0,
+            "hint": "ต้องทำให้ฐานข้อมูลมองสิ่งที่พิมพ์เป็น 'ข้อมูล' ไม่ใช่ 'คำสั่ง'",
+        },
+        {
+            "id": "sqli-t2", "type": "command",
+            "prompt": "เครื่องหมายตัวเดียวที่ใช้ทดสอบว่าช่องกรอกมีช่องโหว่ SQLi (มักทำให้ error)",
+            "answer": ["'"],
+            "match": "exact",
+            "hint": "เครื่องหมาย 'ฟันหนู' เดี่ยวๆ",
         },
     ],
-    # -------------------------------------------------------------- SUID priv
+    # =========================================================== SUID privesc
     "suid-privesc": [
         {
             "id": "priv-c1", "type": "choice",
@@ -47,7 +68,7 @@ PRELAB_QUESTIONS = {
                 "สิทธิ์ของเจ้าของไฟล์ (เช่น root) เสมอ ไม่ว่าใครเป็นคนสั่งรัน",
                 "สิทธิ์ของคนที่สั่งรันเท่านั้น",
                 "ไม่มีสิทธิ์เลย รันไม่ได้",
-                "สิทธิ์ของ guest",
+                "สิทธิ์ของผู้ใช้ guest",
             ],
             "answer": 0,
             "hint": "SUID = Set User ID ของ 'เจ้าของไฟล์'",
@@ -55,12 +76,32 @@ PRELAB_QUESTIONS = {
         {
             "id": "priv-t1", "type": "command",
             "prompt": "พิมพ์คำสั่ง Linux ที่ใช้ค้นหาไฟล์ที่มี SUID bit ทั้งเครื่อง",
-            "answer": ["find / -perm -4000", "find / -perm -4000 2>/dev/null", "find / -perm /4000"],
+            "pattern": r"find\s+/\s+-perm\s+[-/]?4000",
+            "answer": ["find / -perm -4000", "find / -perm /4000", "find / -perm -u=s"],
             "match": "contains",
             "hint": "ใช้ find กับ option -perm และเลข 4000",
         },
+        {
+            "id": "priv-c2", "type": "choice",
+            "prompt": "เป้าหมายของ Privilege Escalation ในด่านนี้คือยกระดับเป็นใคร?",
+            "choices": [
+                "root",
+                "guest",
+                "nobody",
+                "www-data",
+            ],
+            "answer": 0,
+            "hint": "ผู้ใช้สูงสุดของ Linux",
+        },
+        {
+            "id": "priv-t2", "type": "command",
+            "prompt": "พิมพ์คำสั่งที่ใช้ดูว่าตอนนี้เราเป็น user อะไร / มีสิทธิ์อะไร",
+            "answer": ["id", "whoami"],
+            "match": "exact",
+            "hint": "คำสั่งสั้นๆ 2 ตัวอักษร หรือ whoami",
+        },
     ],
-    # ------------------------------------------------------------------- XSS
+    # ================================================================== XSS
     "stored-xss": [
         {
             "id": "xss-c1", "type": "choice",
@@ -76,13 +117,33 @@ PRELAB_QUESTIONS = {
         },
         {
             "id": "xss-t1", "type": "command",
-            "prompt": "พิมพ์แท็ก HTML ที่ใช้ทดสอบว่ามีช่องโหว่ XSS (ให้มีกล่องเด้ง)",
-            "answer": ["<script>alert(1)</script>", "<script>alert('xss')</script>", "<script>alert(document.cookie)</script>"],
+            "prompt": "พิมพ์โค้ดสั้นๆ ที่ใช้ทดสอบว่ามีช่องโหว่ XSS (ให้มีกล่องเด้ง alert)",
+            "pattern": r"<script>.*alert.*</script>",
+            "answer": ["<script>alert(1)</script>", "<script>alert('xss')</script>"],
             "match": "contains",
             "hint": "ใช้แท็ก <script> ครอบ alert(...)",
         },
+        {
+            "id": "xss-c2", "type": "choice",
+            "prompt": "วิธีป้องกัน XSS ที่ถูกต้องคือ?",
+            "choices": [
+                "escape/encode ข้อความของผู้ใช้ก่อนเอาไปแสดง (< กลายเป็น &lt;)",
+                "ปิดการใช้งาน JavaScript ทั้งเว็บ",
+                "เปลี่ยนฟอนต์ของเว็บ",
+                "จำกัดให้พิมพ์ได้แค่ 10 ตัวอักษร",
+            ],
+            "answer": 0,
+            "hint": "ทำให้เบราว์เซอร์มองเป็น 'ข้อความ' ไม่ใช่ 'โค้ด'",
+        },
+        {
+            "id": "xss-t2", "type": "command",
+            "prompt": "ใน JavaScript ใช้อะไรในการอ่าน cookie ของหน้าเว็บ (ที่แฮกเกอร์อยากขโมย)",
+            "answer": ["document.cookie"],
+            "match": "contains",
+            "hint": "ขึ้นต้นด้วย document.",
+        },
     ],
-    # ------------------------------------------------------------------ IDOR
+    # ================================================================= IDOR
     "idor-files": [
         {
             "id": "idor-c1", "type": "choice",
@@ -108,8 +169,27 @@ PRELAB_QUESTIONS = {
             "answer": 0,
             "hint": "ลองขยับ 'เลข ID' ใน URL",
         },
+        {
+            "id": "idor-c3", "type": "choice",
+            "prompt": "วิธีป้องกัน IDOR คือ?",
+            "choices": [
+                "เช็คทุกครั้งว่าข้อมูลที่ขอดู เป็นของผู้ใช้ที่ล็อกอินอยู่จริงไหม",
+                "ซ่อนแถบ URL ของเบราว์เซอร์",
+                "ใช้เลข ID ที่ยาวขึ้น",
+                "เปลี่ยนสีพื้นหลังเว็บ",
+            ],
+            "answer": 0,
+            "hint": "อย่าเชื่อเลขจาก URL — ต้องเช็ค 'เจ้าของ'",
+        },
+        {
+            "id": "idor-t1", "type": "command",
+            "prompt": "ในด่านนี้ ควรลองเปลี่ยนเลขใบแจ้งหนี้เป็นเลขอะไร เพื่อดูของ admin? (ตอบเป็นตัวเลข)",
+            "answer": ["1"],
+            "match": "exact",
+            "hint": "เลขน้อยที่สุด (ใบแรกสุดของระบบ)",
+        },
     ],
-    # ---------------------------------------------- Broken Access (cookie)
+    # ====================================== Broken Access (cookie-admin)
     "cookie-admin": [
         {
             "id": "cook-c1", "type": "choice",
@@ -125,13 +205,38 @@ PRELAB_QUESTIONS = {
         },
         {
             "id": "cook-t1", "type": "command",
-            "prompt": "ด่านนี้ต้องแก้ค่า cookie ชื่ออะไร ให้เป็นค่าอะไร? (ตอบเช่น role=admin)",
-            "answer": ["role=admin", "role = admin", "admin"],
+            "prompt": "ด่านนี้ต้องแก้ค่า cookie ให้เป็นอะไร? (ตอบแนว role=admin)",
+            "pattern": r"role\s*=\s*admin",
+            "answer": ["admin"],
             "match": "contains",
             "hint": "cookie ชื่อ role เปลี่ยนจาก guest เป็น ...",
         },
+        {
+            "id": "cook-c2", "type": "choice",
+            "prompt": "เปิดแก้ cookie ใน Chrome DevTools (F12) ได้ที่แท็บไหน?",
+            "choices": [
+                "Application",
+                "Elements",
+                "Console",
+                "Network",
+            ],
+            "answer": 0,
+            "hint": "แท็บที่เก็บ Storage / Cookies",
+        },
+        {
+            "id": "cook-c3", "type": "choice",
+            "prompt": "วิธีป้องกันช่องโหว่แบบนี้คือ?",
+            "choices": [
+                "เช็คสิทธิ์ (role) ที่ฝั่ง server ไม่ใช่เชื่อค่าจาก cookie ตรงๆ",
+                "ตั้งชื่อ cookie ให้ยาวขึ้น",
+                "ลบปุ่มเข้าหน้า admin ออก",
+                "ใช้ตัวอักษรใหญ่ในชื่อ cookie",
+            ],
+            "answer": 0,
+            "hint": "การตัดสินใจเรื่องสิทธิ์ต้องอยู่ที่ server",
+        },
     ],
-    # ------------------------------------------ Information Disclosure
+    # ============================ Information Disclosure (source-secret)
     "source-secret": [
         {
             "id": "src-c1", "type": "choice",
@@ -156,6 +261,25 @@ PRELAB_QUESTIONS = {
             ],
             "answer": 0,
             "hint": "คอมเมนต์ HTML เห็นได้ใน 'ซอร์สโค้ด'",
+        },
+        {
+            "id": "src-t1", "type": "command",
+            "prompt": "ในด่านนี้ ไฟล์ลับที่มี flag อยู่ที่ path ไหน? (ตอบเช่น /backup.txt)",
+            "answer": ["/backup.txt", "backup.txt"],
+            "match": "contains",
+            "hint": "robots.txt บอก Disallow ไฟล์ชื่ออะไรไว้",
+        },
+        {
+            "id": "src-c3", "type": "choice",
+            "prompt": "บทเรียนหลักของด่านนี้คือ?",
+            "choices": [
+                "อย่าทิ้งข้อมูลลับ/ไฟล์สำรองไว้ในที่ที่คนเข้าถึงได้",
+                "ควรใช้เว็บสีเข้มเสมอ",
+                "ควรปิดเว็บตอนกลางคืน",
+                "ควรใช้ฟอนต์ใหญ่ๆ",
+            ],
+            "answer": 0,
+            "hint": "เรื่องการ 'เผลอเปิดเผยข้อมูล'",
         },
     ],
 }

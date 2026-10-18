@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Logo from "./Logo";
 import { SVG_ASSETS } from "@/lib/assets";
-import { clearToken, isAdmin } from "@/lib/api";
+import { clearToken, isAdmin, getUser } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -33,11 +33,14 @@ export default function Navbar({
   const pathname = usePathname();
   const router = useRouter();
 
-  // เช็ค admin หลัง mount (isAdmin อ่าน localStorage ได้เฉพาะฝั่ง browser)
+  // เช็ค admin + รูปโปรไฟล์ หลัง mount (อ่าน localStorage ได้เฉพาะฝั่ง browser)
   const [showAdmin, setShowAdmin] = useState(false);
+  const [avatar, setAvatar] = useState<string>(avatarUrl);
   useEffect(() => {
     setShowAdmin(isAdmin());
-  }, [pathname]);
+    // รูปจากบัญชีที่ login อยู่ (ถ้าไม่มีก็ใช้ค่า default ที่ส่งมาทาง prop)
+    setAvatar(getUser()?.avatar || avatarUrl);
+  }, [pathname, avatarUrl]);
 
   // หาหน้าปัจจุบันเพื่อแสดงใน Breadcrumbs
   const currentNav =
@@ -111,7 +114,7 @@ export default function Navbar({
             >
               <div className="w-11 h-11 rounded-full bg-[#F2F4F1] border-2 border-[#1C1A16] overflow-hidden flex items-center justify-center">
                 <img
-                  src={avatarUrl}
+                  src={avatar}
                   alt="User Avatar"
                   className="w-full h-full object-cover"
                 />
