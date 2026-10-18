@@ -16,6 +16,10 @@ export const SVG_ASSETS = {
   // หน้า Dashboard: แฮกเกอร์หมวกขาวโผล่ในแบนเนอร์ Hi, NEWBIE01
   dashboardBannerSpy: "/SVG-MKTT1/SVG04.svg",
 
+  // หน้า Learning Path (พื้นหลังแฟ้ม)
+  learningPathFolderBg: "/SVG-MKTT1/SVG-learn.svg",
+  documentIcon: "/SVG-MKTT1/file.svg",
+
   // รูปปกด่านใน Dashboard
   challengeStoredXss: "/SVG-MKTT1/img01.svg",
   challengeLoginBypass: "/SVG-MKTT1/img02.svg",
