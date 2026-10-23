@@ -169,15 +169,5 @@ def main():
     clean_builtin_playable(cid)
     clean_seed_data(cid)
 
-    print(f"""
-DONE - code + wiring for "{cid}" removed.
-
-Next steps:
-  1. Delete the DB row: Admin -> Challenges -> {cid} -> delete (if not done yet)
-  2. Rebuild image:  docker build -t cyber-range-lab:dev .
-  3. Restart Lab Manager (Ctrl+C then python api.py) + Platform
-""")
-
-
 if __name__ == "__main__":
     main()

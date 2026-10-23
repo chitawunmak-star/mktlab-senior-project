@@ -15,12 +15,12 @@ from lessons_seed_data import LESSONS
 def main():
     sql = (
         "INSERT INTO lessons "
-        "(slug, title, category, difficulty, what, why, how_steps, payload, defend, challenge_id, sort_order) "
-        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+        "(slug, title, category, difficulty, what, why, how_steps, payload, defend, body, challenge_id, sort_order) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
         "ON DUPLICATE KEY UPDATE "
         "title=VALUES(title), category=VALUES(category), difficulty=VALUES(difficulty), "
         "what=VALUES(what), why=VALUES(why), how_steps=VALUES(how_steps), "
-        "payload=VALUES(payload), defend=VALUES(defend), "
+        "payload=VALUES(payload), defend=VALUES(defend), body=VALUES(body), "
         "challenge_id=VALUES(challenge_id), sort_order=VALUES(sort_order)"
     )
     for row in LESSONS:

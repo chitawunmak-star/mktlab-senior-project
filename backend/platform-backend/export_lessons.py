@@ -22,7 +22,7 @@ lessons_seed_data.py — ข้อมูลบทเรียนตั้งต�
 เพิ่ม/แก้บทเรียนผ่านหน้า Admin แล้วรัน:  python export_lessons.py
 จากนั้น commit ไฟล์นี้ขึ้น git  (เครื่องอื่นรัน python seed_lessons.py เพื่อ sync)
 
-(slug, title, category, difficulty, what, why, how_steps, payload, defend, challenge_id, sort_order)
+(slug, title, category, difficulty, what, why, how_steps, payload, defend, body, challenge_id, sort_order)
 """
 
 LESSONS = [
@@ -35,7 +35,7 @@ def main():
         cur = conn.cursor(dictionary=True)
         cur.execute(
             "SELECT slug, title, category, difficulty, what, why, how_steps, payload, "
-            "defend, challenge_id, sort_order FROM lessons ORDER BY sort_order ASC, id ASC"
+            "defend, body, challenge_id, sort_order FROM lessons ORDER BY sort_order ASC, id ASC"
         )
         rows = cur.fetchall()
     finally:
@@ -57,6 +57,7 @@ def main():
             r.get("how_steps") or "",
             r.get("payload") or "",
             r.get("defend") or "",
+            r.get("body") or "",
             r.get("challenge_id") or None,
             int(r.get("sort_order") or 0),
         )

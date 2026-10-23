@@ -25,6 +25,7 @@ import {
   apiAdminCreateChallenge,
   apiAdminUpdateChallenge,
   apiAdminDeleteChallenge,
+  structuredToHtml,
   isAdmin,
   isLoggedIn,
   type Lesson,
@@ -38,6 +39,7 @@ import {
   resolveChallengeImage,
   setCustomCardImage,
 } from "@/lib/cardImages";
+import RichTextEditor from "@/components/RichTextEditor";
 
 // ==========================================================================
 // หน้า Admin — มี 2 แท็บ: จัดการบทเรียน / จัดการคลังด่าน
@@ -141,9 +143,15 @@ const EMPTY_LESSON: LessonFormState = {
   how: "",
   payload: "",
   defend: "",
+  body: "",
   challenge_id: "",
   sort_order: 0,
 };
+
+// สร้าง slug อัตโนมัติ (ผู้ใช้ไม่ต้องกรอกเอง) — ไม่ซ้ำกันด้วยเวลา
+function autoSlug(): string {
+  return "lesson-" + Date.now().toString(36);
+}
 
 function LessonsManager() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -166,7 +174,7 @@ function LessonsManager() {
   }, [load]);
 
   function startAdd() {
-    setForm({ ...EMPTY_LESSON });
+    setForm({ ...EMPTY_LESSON, slug: autoSlug() }); // ตั้ง slug ให้อัตโนมัติ
     setMsg("");
     setErr("");
   }
@@ -183,6 +191,8 @@ function LessonsManager() {
       how: l.how.join("\n"),
       payload: l.payload,
       defend: l.defend,
+      // ใช้ body ถ้ามี; ถ้าว่าง (บทเก่าที่ยังไม่ย้าย) สังเคราะห์จากฟิลด์เดิม จะได้ไม่เสียเนื้อหา
+      body: l.body || structuredToHtml(l),
       challenge_id: l.challenge_id ?? "",
       sort_order: l.sort_order,
     });
@@ -246,96 +256,19 @@ function LessonsManager() {
             {form.id == null ? "เพิ่มบทเรียนใหม่" : "แก้ไขบทเรียน"}
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <Field label="slug (ชื่อสั้นไม่ซ้ำ เช่น sqli) *">
-              <input
-                className={inputCls}
-                value={form.slug}
-                onChange={(e) => set("slug", e.target.value)}
-                placeholder="sqli"
-              />
-            </Field>
-            <Field label="หมวด (category) *">
-              <input
-                className={inputCls}
-                value={form.category}
-                onChange={(e) => set("category", e.target.value)}
-                placeholder="SQL Injection"
-              />
-            </Field>
-            <Field label="ชื่อบทเรียน (title) *">
-              <input
-                className={inputCls}
-                value={form.title}
-                onChange={(e) => set("title", e.target.value)}
-                placeholder="SQL Injection — หลอกฐานข้อมูล"
-              />
-            </Field>
-            <Field label="ความยาก (เช่น ง่าย)">
-              <input
-                className={inputCls}
-                value={form.difficulty}
-                onChange={(e) => set("difficulty", e.target.value)}
-                placeholder="ง่าย"
-              />
-            </Field>
-            <Field label="ลิงก์ไป lab (challenge id — เว้นว่างได้)">
-              <input
-                className={inputCls}
-                value={form.challenge_id}
-                onChange={(e) => set("challenge_id", e.target.value)}
-                placeholder="sqli-login"
-              />
-            </Field>
-            <Field label="ลำดับการแสดง (เลขน้อยขึ้นก่อน)">
-              <input
-                type="number"
-                className={inputCls}
-                value={form.sort_order}
-                onChange={(e) => set("sort_order", Number(e.target.value))}
-              />
-            </Field>
-          </div>
+          {/* ชื่อบทเรียน — ช่องเดียวใหญ่ๆ (ชื่อที่จะโชว์ในหน้า Learning Path) */}
+          <input
+            value={form.title}
+            onChange={(e) => set("title", e.target.value)}
+            placeholder="ชื่อบทเรียน..."
+            className="w-full bg-transparent text-[#F2F4F1] text-2xl md:text-3xl font-bold outline-none mb-5 placeholder:text-[#F2F4F1]/30 border-b border-[#4a4843] focus:border-[#0B7A72] pb-2 transition-colors"
+          />
 
-          <Field label="มันคืออะไร (+ เปรียบเทียบ)">
-            <textarea
-              className={inputCls}
-              rows={3}
-              value={form.what}
-              onChange={(e) => set("what", e.target.value)}
-            />
-          </Field>
-          <Field label="ทำไมถึงเกิด">
-            <textarea
-              className={inputCls}
-              rows={3}
-              value={form.why}
-              onChange={(e) => set("why", e.target.value)}
-            />
-          </Field>
-          <Field label="วิธีทำ (1 ขั้นตอนต่อ 1 บรรทัด)">
-            <textarea
-              className={inputCls}
-              rows={4}
-              value={form.how}
-              onChange={(e) => set("how", e.target.value)}
-              placeholder={"หาช่องกรอก\nลองใส่ '\nใส่ payload"}
-            />
-          </Field>
-          <Field label="ตัวอย่าง payload (เว้นว่างได้)">
-            <textarea
-              className={`${inputCls} font-mono`}
-              rows={2}
-              value={form.payload}
-              onChange={(e) => set("payload", e.target.value)}
-            />
-          </Field>
-          <Field label="ป้องกันยังไง">
-            <textarea
-              className={inputCls}
-              rows={2}
-              value={form.defend}
-              onChange={(e) => set("defend", e.target.value)}
+          {/* เนื้อหาบทเรียนแบบ blog (WYSIWYG — พิมพ์แล้วเห็นผลเลย เลือกข้อความเพื่อจัดรูปแบบ) */}
+          <Field label="เนื้อหาบทเรียน (เขียนแบบ blog — เลือกข้อความเพื่อจัดรูปแบบ / บรรทัดว่างกดปุ่ม + เพื่อแทรก)">
+            <RichTextEditor
+              value={form.body}
+              onChange={(v) => set("body", v)}
             />
           </Field>
 

@@ -2,10 +2,10 @@
 
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft, Loader2, Home, ArrowLeftToLine } from "lucide-react";
+import { Loader2, ArrowLeftToLine } from "lucide-react";
 import { apiLessons, type Lesson } from "@/lib/api";
 import { SVG_ASSETS } from "@/lib/assets";
+import LessonContent from "@/components/LessonContent";
 
 export default function LessonBlogPage() {
   const params = useParams();
@@ -91,60 +91,14 @@ export default function LessonBlogPage() {
           />
         </div>
 
-        {/* ================= เนื้อหา Blog ================= */}
-        <div className="space-y-10 text-sm md:text-base font-bold leading-relaxed text-[#F2F4F1]/90">
-          {/* Section: บทนำ (มันคืออะไร) */}
-          {lesson.what && (
-            <div>
-              <p className="whitespace-pre-wrap">{lesson.what}</p>
-            </div>
-          )}
-
-          {/* Section: ทำไมถึงเกิดช่องโหว่นี้ */}
-          {lesson.why && (
-            <div>
-              <h3 className="text-xl md:text-2xl text-[#FFB020] mb-3">
-                ทำไมถึงเกิดช่องโหว่นี้
-              </h3>
-              <p className="whitespace-pre-wrap">{lesson.why}</p>
-            </div>
-          )}
-
-          {/* Section: วิธีลงมือทำ (ทำเป็น List ตัวเลขเรียงลงมา) */}
-          {lesson.how && lesson.how.length > 0 && (
-            <div>
-              <h3 className="text-xl md:text-2xl text-[#FFB020] mb-3">
-                วิธีลงมือทำ
-              </h3>
-              <ol className="list-decimal list-outside ml-5 space-y-2">
-                {lesson.how.map((step, index) => (
-                  <li key={index} className="pl-2">
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {/* Section: Code Block (Payload) */}
-          {lesson.payload && (
-            <div className="bg-[#1C1A16] rounded-2xl p-5 md:p-6 shadow-inner border border-[#1C1A16] overflow-x-auto">
-              <pre className="text-[#0B7A72] font-mono text-sm md:text-[15px] whitespace-pre-wrap break-all">
-                {lesson.payload}
-              </pre>
-            </div>
-          )}
-
-          {/* Section: ป้องกันยังไง */}
-          {lesson.defend && (
-            <div>
-              <h3 className="text-xl md:text-2xl text-[#FFB020] mb-3">
-                ป้องกันยังไง
-              </h3>
-              <p className="whitespace-pre-wrap">{lesson.defend}</p>
-            </div>
-          )}
-        </div>
+        {/* ================= เนื้อหา Blog (HTML จาก editor) ================= */}
+        {lesson.body ? (
+          <LessonContent html={lesson.body} />
+        ) : (
+          <div className="text-[#F2F4F1]/60 font-bold">
+            บทเรียนนี้ยังไม่มีเนื้อหา
+          </div>
+        )}
       </div>
     </div>
   );

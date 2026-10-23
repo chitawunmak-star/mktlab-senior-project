@@ -97,11 +97,16 @@ CREATE TABLE IF NOT EXISTS lessons (
     category      VARCHAR(50)  NOT NULL,          -- หมวด (frontend เอาไปเลือกสี/ไอคอน)
     difficulty    VARCHAR(50),                    -- ข้อความ เช่น 'ง่าย'
 
+    -- ฟิลด์เก่า (แบบแยกช่อง) — ยังเก็บไว้เพื่อ backward-compat กับบทเรียนเดิม
     what          TEXT,   -- มันคืออะไร (+ เปรียบเทียบ)
     why           TEXT,   -- ทำไมถึงเกิด
     how_steps     TEXT,   -- วิธีทำ (1 ขั้นตอนต่อ 1 บรรทัด)
     payload       TEXT,   -- ตัวอย่าง payload (ไม่มีก็เว้นว่าง)
     defend        TEXT,   -- ป้องกันยังไง
+
+    -- เนื้อหาบทเรียนแบบ Markdown (ตัวหลักใหม่ — แก้ผ่าน editor แบบ blog ในหน้า admin)
+    -- ถ้ามี body จะใช้ body แสดงผล; ถ้าว่างค่อย fallback ไปฟิลด์เก่าด้านบน
+    body          MEDIUMTEXT,
 
     challenge_id  VARCHAR(50),        -- ลิงก์ไป lab (เว้นว่าง = บทปูพื้นฐาน)
     sort_order    INT NOT NULL DEFAULT 0,  -- ลำดับการแสดง (น้อยขึ้นก่อน)

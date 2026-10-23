@@ -149,6 +149,7 @@ export type Lesson = {
   how: string[];
   payload: string;
   defend: string;
+  body: string; // เนื้อหาบทเรียนแบบ Markdown (ตัวหลักใหม่)
   challenge_id: string | null;
   sort_order: number;
 };
@@ -358,7 +359,8 @@ export async function apiPrelabVerify(
 // Lessons (Learning Path) + Admin CRUD
 // --------------------------------------------------------------------------
 
-// ข้อมูลที่ฟอร์ม admin ส่งไปสร้าง/แก้บทเรียน (how = textarea 1 ขั้นตอนต่อบรรทัด)
+// ข้อมูลที่ฟอร์ม admin ส่งไปสร้าง/แก้บทเรียน
+// body = เนื้อหา HTML จาก editor (ตัวหลัก) — ฟิลด์ what/why/how/... ส่งว่างไปได้ (ของเดิมไว้ backward-compat)
 export type LessonInput = {
   slug: string;
   title: string;
@@ -369,9 +371,57 @@ export type LessonInput = {
   how: string;
   payload: string;
   defend: string;
+  body: string;
   challenge_id: string;
   sort_order: number;
 };
+
+/** escape อักขระพิเศษของ HTML กัน inject ตอนสร้างเนื้อหา */
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * สังเคราะห์ HTML จากฟิลด์เก่า (what/why/how/payload/defend)
+ * ใช้ตอนเปิดแก้บทเรียนเก่าที่ยังไม่มี body — จะได้ไม่เสียเนื้อหาเดิม
+ * (หัวข้อตรงกับ backend: lessons.structured_to_html)
+ */
+export function structuredToHtml(l: {
+  what?: string;
+  why?: string;
+  how?: string[];
+  payload?: string;
+  defend?: string;
+}): string {
+  const parts: string[] = [];
+  const para = (t: string) =>
+    "<p>" + esc(t.trim()).replace(/\n/g, "<br>") + "</p>";
+
+  const what = (l.what || "").trim();
+  const why = (l.why || "").trim();
+  const steps = (l.how || []).filter((s) => s.trim());
+  const payload = (l.payload || "").trim();
+  const defend = (l.defend || "").trim();
+
+  if (what) parts.push(para(what));
+  if (why) parts.push("<h2>ทำไมถึงเกิดช่องโหว่นี้</h2>", para(why));
+  if (steps.length)
+    parts.push(
+      "<h2>วิธีลงมือทำ</h2>",
+      "<ol>" + steps.map((s) => "<li>" + esc(s) + "</li>").join("") + "</ol>",
+    );
+  if (payload)
+    parts.push(
+      "<h2>ตัวอย่าง payload</h2>",
+      "<pre><code>" + esc(payload) + "</code></pre>",
+    );
+  if (defend) parts.push("<h2>ป้องกันยังไง</h2>", para(defend));
+
+  return parts.join("");
+}
 
 /** GET /lessons — บทเรียนทั้งหมด (ไม่ต้อง login) */
 export async function apiLessons(): Promise<{ lessons: Lesson[] }> {
