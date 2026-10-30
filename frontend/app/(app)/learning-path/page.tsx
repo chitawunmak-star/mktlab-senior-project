@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { apiLessons, type Lesson } from "@/lib/api";
 import { SVG_ASSETS } from "@/lib/assets";
-import DocumentItem from "@/components/DocumentItem";
+import Cardleaning from "@/components/LearningCard";
+import { getLessonCover } from "@/lib/lessonCover";
 
 export default function LearningPathPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -98,14 +99,15 @@ export default function LearningPathPage() {
             </div>
           )}
 
-          {/* Grid แสดงไอคอนไฟล์ผ่าน Component <DocumentItem /> */}
+          {/* Grid แสดงการ์ดบทเรียนผ่าน Component <Cardleaning /> */}
           {!loading && !error && filteredLessons.length > 0 && (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-y-12 gap-x-6 justify-items-center max-w-[920px] mx-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-9 max-w-[1080px] mx-auto">
               {filteredLessons.map((lesson) => (
-                <DocumentItem
+                <Cardleaning
                   key={lesson.id}
                   href={`/learning-path/${lesson.slug}`}
                   title={lesson.title}
+                  cover={getLessonCover(lesson)}
                 />
               ))}
             </div>

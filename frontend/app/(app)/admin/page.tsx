@@ -40,6 +40,7 @@ import {
   setCustomCardImage,
 } from "@/lib/cardImages";
 import RichTextEditor from "@/components/RichTextEditor";
+import { joinCover, splitCover } from "@/lib/lessonCover";
 
 // ==========================================================================
 // หน้า Admin — มี 2 แท็บ: จัดการบทเรียน / จัดการคลังด่าน
@@ -130,7 +131,8 @@ function TabButton({
 // ส่วนจัดการบทเรียน (ย้ายมาจากของเดิม)
 // ==========================================================================
 
-type LessonFormState = LessonInput & { id: number | null };
+// cover = รูปปกบทเรียน (data URL) — ตอนบันทึกจะถูกใส่ไว้ต้น body (ดู lib/lessonCover.ts)
+type LessonFormState = LessonInput & { id: number | null; cover: string };
 
 const EMPTY_LESSON: LessonFormState = {
   id: null,
@@ -144,6 +146,7 @@ const EMPTY_LESSON: LessonFormState = {
   payload: "",
   defend: "",
   body: "",
+  cover: "",
   challenge_id: "",
   sort_order: 0,
 };
@@ -180,6 +183,9 @@ function LessonsManager() {
   }
 
   function startEdit(l: Lesson) {
+    // ใช้ body ถ้ามี; ถ้าว่าง (บทเก่าที่ยังไม่ย้าย) สังเคราะห์จากฟิลด์เดิม จะได้ไม่เสียเนื้อหา
+    // แล้วแยกรูปปกออก เพื่อไม่ให้ไปโผล่ซ้อนในตัวแก้ไขเนื้อหา
+    const { cover, rest } = splitCover(l.body || structuredToHtml(l));
     setForm({
       id: l.id,
       slug: l.slug,
@@ -191,8 +197,8 @@ function LessonsManager() {
       how: l.how.join("\n"),
       payload: l.payload,
       defend: l.defend,
-      // ใช้ body ถ้ามี; ถ้าว่าง (บทเก่าที่ยังไม่ย้าย) สังเคราะห์จากฟิลด์เดิม จะได้ไม่เสียเนื้อหา
-      body: l.body || structuredToHtml(l),
+      body: rest,
+      cover,
       challenge_id: l.challenge_id ?? "",
       sort_order: l.sort_order,
     });
@@ -207,12 +213,27 @@ function LessonsManager() {
     setForm((f) => (f ? { ...f, [key]: value } : f));
   }
 
+  // อัปโหลดรูปปกจากเครื่อง -> ย่อ -> เก็บใน form (ยังไม่บันทึกจนกว่าจะกดปุ่มบันทึก)
+  async function handleUploadCover(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // ให้เลือกไฟล์เดิมซ้ำได้
+    if (!file) return;
+    try {
+      set("cover", await fileToCardImage(file));
+      setErr("");
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "อัปโหลดรูปไม่สำเร็จ");
+    }
+  }
+
   async function save() {
     if (!form) return;
     setSaving(true);
     setErr("");
     setMsg("");
-    const { id, ...input } = form;
+    const { id, cover, ...rest } = form;
+    // รูปปกไปอยู่ต้น body ส่วน backend ไม่ต้องรู้จักช่องใหม่
+    const input = { ...rest, body: joinCover(cover, rest.body) };
     try {
       if (id == null) await apiAdminCreateLesson(input);
       else await apiAdminUpdateLesson(id, input);
@@ -263,6 +284,61 @@ function LessonsManager() {
             placeholder="ชื่อบทเรียน..."
             className="w-full bg-transparent text-[#F2F4F1] text-2xl md:text-3xl font-bold outline-none mb-5 placeholder:text-[#F2F4F1]/30 border-b border-[#4a4843] focus:border-[#0B7A72] pb-2 transition-colors"
           />
+
+          {/* รูปปกบทเรียน: อัปโหลดจากเครื่องเท่านั้น (โชว์บนการ์ดในหน้า Learning Path และหัวบทความ) */}
+          <div className="bg-[#1C1A16] rounded-xl p-4 mb-5">
+            <div className="text-xs font-bold text-[#FFB020] mb-3 flex items-center gap-2">
+              <ImageIcon className="w-4 h-4" />
+              รูปปกบทเรียน
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-4 items-center">
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap gap-2.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#31302E] hover:bg-[#0B7A72] px-3.5 py-2 rounded-lg cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#FFB020]">
+                    <ImageIcon className="w-4 h-4" />
+                    {form.cover ? "เปลี่ยนรูปปก" : "เลือกรูปปกจากเครื่อง"}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleUploadCover}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {form.cover && (
+                    <button
+                      type="button"
+                      onClick={() => set("cover", "")}
+                      className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#842E2E] hover:bg-[#842E2E]/80 px-3.5 py-2 rounded-lg cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      ลบรูปปก
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#F2F4F1]/60">
+                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ
+                  และครอปให้พอดีกรอบการ์ด
+                </p>
+              </div>
+
+              {/* ตัวอย่าง: สัดส่วนเดียวกับรูปบนการ์ดจริง */}
+              <div className="w-full aspect-[149/117] rounded-lg overflow-hidden bg-[#31302E] border border-[#BEBEBE]/20 flex items-center justify-center">
+                {form.cover ? (
+                  <img
+                    src={form.cover}
+                    alt="ตัวอย่างรูปปกบทเรียน"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[11px] font-bold text-[#F2F4F1]/40">
+                    ยังไม่มีรูปปก
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
 
           {/* เนื้อหาบทเรียนแบบ blog (WYSIWYG — พิมพ์แล้วเห็นผลเลย เลือกข้อความเพื่อจัดรูปแบบ) */}
           <Field label="เนื้อหาบทเรียน (เขียนแบบ blog — เลือกข้อความเพื่อจัดรูปแบบ / บรรทัดว่างกดปุ่ม + เพื่อแทรก)">

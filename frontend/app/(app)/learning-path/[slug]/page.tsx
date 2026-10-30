@@ -6,6 +6,7 @@ import { Loader2, ArrowLeftToLine } from "lucide-react";
 import { apiLessons, type Lesson } from "@/lib/api";
 import { SVG_ASSETS } from "@/lib/assets";
 import LessonContent from "@/components/LessonContent";
+import { splitCover } from "@/lib/lessonCover";
 
 export default function LessonBlogPage() {
   const params = useParams();
@@ -56,6 +57,9 @@ export default function LessonBlogPage() {
     );
   }
 
+  // รูปปกใช้แค่บนการ์ดในหน้ารายการ — ตัดออกจาก body ก่อนแสดง ไม่ให้โผล่ในเนื้อหา
+  const { rest } = splitCover(lesson.body ?? "");
+
   return (
     <div className="relative min-h-[calc(100vh-100px)] flex justify-center pb-20">
       {/* ================= พื้นหลัง SVG ลอยๆ (สไตล์หน้า Login) ================= */}
@@ -82,18 +86,9 @@ export default function LessonBlogPage() {
           {lesson.title}
         </h1>
 
-        {/* รูปปก (ถ้ามี) - ตอนนี้ผมใส่รูป default ไว้ให้ก่อนตามภาพดีไซน์ */}
-        <div className="w-full rounded-2xl overflow-hidden mb-10 bg-[#1C1A16]">
-          <img
-            src={SVG_ASSETS.challengeStoredXss}
-            alt="Cover"
-            className="w-full h-auto object-cover max-h-[300px]"
-          />
-        </div>
-
         {/* ================= เนื้อหา Blog (HTML จาก editor) ================= */}
-        {lesson.body ? (
-          <LessonContent html={lesson.body} />
+        {rest ? (
+          <LessonContent html={rest} />
         ) : (
           <div className="text-[#F2F4F1]/60 font-bold">
             บทเรียนนี้ยังไม่มีเนื้อหา
