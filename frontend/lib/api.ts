@@ -523,3 +523,76 @@ export async function apiAdminDeleteChallenge(
     auth: true,
   });
 }
+
+// --------------------------------------------------------------------------
+// เพิ่มด่านแบบอัปโหลดสคริปต์ (build เข้า image) + ติดตามสถานะ build
+// --------------------------------------------------------------------------
+export type UploadChallengeResult = {
+  message: string;
+  id: string;
+  port: number;
+  build_id: string;
+};
+
+export type BuildStatus = {
+  build_id: string;
+  status: "building" | "success" | "failed";
+  error: string | null;
+  log_tail: string[];
+};
+
+/** POST /admin/challenges/upload — อัปโหลดไฟล์ (multipart) แล้วสั่ง build */
+export async function apiAdminUploadChallenge(
+  form: FormData
+): Promise<UploadChallengeResult> {
+  // multipart: ห้ามตั้ง Content-Type เอง ให้ browser ใส่ boundary ให้
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/admin/challenges/upload`, {
+      method: "POST",
+      headers,
+      body: form,
+    });
+  } catch {
+    throw new Error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ (backend เปิดอยู่ไหม?)");
+  }
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    message?: string;
+  };
+  if (!res.ok) throw new Error(data.error || data.message || "อัปโหลดไม่สำเร็จ");
+  return data as unknown as UploadChallengeResult;
+}
+
+/** GET /admin/challenges/build/:id — ถามสถานะ build */
+export async function apiAdminBuildStatus(
+  buildId: string
+): Promise<BuildStatus> {
+  return apiFetch<BuildStatus>(`/admin/challenges/build/${buildId}`, {
+    auth: true,
+  });
+}
+
+/** POST /admin/challenges/:id/activate — build สำเร็จ เปิดให้เล่น */
+export async function apiAdminActivateChallenge(
+  id: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/challenges/${id}/activate`, {
+    method: "POST",
+    auth: true,
+  });
+}
+
+/** POST /admin/challenges/:id/rollback — build ล้ม ถอดด่านออก */
+export async function apiAdminRollbackChallenge(
+  id: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/challenges/${id}/rollback`, {
+    method: "POST",
+    auth: true,
+  });
+}

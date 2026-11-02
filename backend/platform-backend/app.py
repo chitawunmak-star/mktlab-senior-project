@@ -18,6 +18,7 @@ import db
 import lab_client
 import lessons
 import challenges_admin
+import dynamic_challenges
 import prelab
 from logsetup import setup_logging
 
@@ -139,7 +140,33 @@ def route_admin_update_challenge(cid):
 @app.route("/admin/challenges/<cid>", methods=["DELETE"])
 @auth.require_admin
 def route_admin_delete_challenge(cid):
-    return challenges_admin.delete(cid)
+    # ลบแบบครบ: ถอดสาย (คืน port) + ลบ DB + reload Lab Manager
+    return dynamic_challenges.delete_full(cid)
+
+
+# ----- Admin: เพิ่มด่านแบบอัปโหลดสคริปต์ (build เข้า image) -----
+@app.route("/admin/challenges/upload", methods=["POST"])
+@auth.require_admin
+def route_admin_upload_challenge():
+    return dynamic_challenges.upload()
+
+
+@app.route("/admin/challenges/build/<build_id>", methods=["GET"])
+@auth.require_admin
+def route_admin_build_status(build_id):
+    return dynamic_challenges.build_status(build_id)
+
+
+@app.route("/admin/challenges/<cid>/activate", methods=["POST"])
+@auth.require_admin
+def route_admin_activate_challenge(cid):
+    return dynamic_challenges.activate(cid)
+
+
+@app.route("/admin/challenges/<cid>/rollback", methods=["POST"])
+@auth.require_admin
+def route_admin_rollback_challenge(cid):
+    return dynamic_challenges.rollback(cid)
 
 
 # ==========================================================================

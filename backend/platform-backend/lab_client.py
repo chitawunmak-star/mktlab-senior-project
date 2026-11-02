@@ -87,6 +87,38 @@ def stop_lab(container_id: str) -> bool:
     return True
 
 
+def build_image() -> str:
+    """สั่ง Lab Manager build image ใหม่ (background) — คืน build_id ไว้ถามสถานะ"""
+    try:
+        res = requests.post(f"{LAB_API_URL}/build", headers=_headers(), timeout=TIMEOUT)
+    except requests.RequestException:
+        raise LabError("เชื่อมต่อ Lab Manager ไม่ได้ (เปิด lab-manager/api.py อยู่ไหม?)")
+    if res.status_code == 409:
+        raise LabError("มีงาน build กำลังทำอยู่ — รอให้เสร็จก่อนแล้วลองใหม่")
+    if res.status_code != 202:
+        raise LabError(_err_message(res, "สั่ง build ไม่สำเร็จ"))
+    return res.json().get("build_id", "")
+
+
+def reload_config() -> None:
+    """สั่ง Lab Manager reload รายชื่อด่าน (เรียกหลังลบด่าน) — best-effort ไม่ raise"""
+    try:
+        requests.post(f"{LAB_API_URL}/reload", headers=_headers(), timeout=TIMEOUT)
+    except requests.RequestException:
+        pass  # Lab Manager ไม่อยู่ก็ไม่เป็นไร การลบไฟล์/DB สำเร็จไปแล้ว
+
+
+def build_status(build_id: str) -> dict:
+    """ถามสถานะ build — คืน {status: building/success/failed, error, log_tail}"""
+    try:
+        res = requests.get(f"{LAB_API_URL}/build/{build_id}", headers=_headers(), timeout=TIMEOUT)
+    except requests.RequestException:
+        raise LabError("เชื่อมต่อ Lab Manager ไม่ได้")
+    if res.status_code != 200:
+        raise LabError(_err_message(res, "ดูสถานะ build ไม่สำเร็จ"))
+    return res.json()
+
+
 def _err_message(res, fallback: str) -> str:
     """ดึงข้อความ error จาก response ของ Lab Manager (ถ้ามี)"""
     try:

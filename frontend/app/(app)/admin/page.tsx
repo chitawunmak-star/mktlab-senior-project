@@ -15,6 +15,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Image as ImageIcon,
+  Upload,
+  FileCode,
+  Hammer,
 } from "lucide-react";
 import {
   apiLessons,
@@ -25,6 +28,10 @@ import {
   apiAdminCreateChallenge,
   apiAdminUpdateChallenge,
   apiAdminDeleteChallenge,
+  apiAdminUploadChallenge,
+  apiAdminBuildStatus,
+  apiAdminActivateChallenge,
+  apiAdminRollbackChallenge,
   structuredToHtml,
   isAdmin,
   isLoggedIn,
@@ -450,18 +457,6 @@ type ChallengeFormState = ChallengeInput & {
   cardImage: string;
 };
 
-const EMPTY_CHALLENGE: ChallengeFormState = {
-  isNew: true,
-  id: "",
-  title: "",
-  category: "",
-  difficulty: 1,
-  description: "",
-  available: false,
-  sort_order: 0,
-  cardImage: "",
-};
-
 function ChallengesManager() {
   const [items, setItems] = useState<AdminChallenge[]>([]);
   const [loading, setLoading] = useState(true);
@@ -481,12 +476,6 @@ function ChallengesManager() {
   useEffect(() => {
     load();
   }, [load]);
-
-  function startAdd() {
-    setForm({ ...EMPTY_CHALLENGE });
-    setMsg("");
-    setErr("");
-  }
 
   function startEdit(c: AdminChallenge) {
     setForm({
@@ -568,18 +557,9 @@ function ChallengesManager() {
 
   return (
     <div>
-      <p className="text-[#31302E] font-bold mb-2">
+      <p className="text-[#31302E] font-bold mb-4">
         จัดการคลังด่านในหน้า Challenges — เพิ่ม / แก้ / ลบ ได้จากที่นี่
       </p>
-      <div className="mb-4 text-sm bg-[#FFB020]/15 border border-[#FFB020]/40 rounded-lg p-3 text-[#31302E] font-medium flex gap-2">
-        <AlertTriangle className="w-5 h-5 text-[#A9761A] shrink-0" />
-        <span>
-          เพิ่มด่านใหม่ในคลังได้ แต่จะ <b>เล่นได้จริง</b> ก็ต่อเมื่อมีโค้ด lab
-          ในโฟลเดอร์ <code className="font-mono">challenges/&lt;id&gt;</code>{" "}
-          แล้ว rebuild Docker image — ด่านที่ยังไม่มีโค้ดจะมีป้าย{" "}
-          <b>&quot;ยังไม่มีโค้ด lab&quot;</b>
-        </span>
-      </div>
 
       {msg && (
         <div className="mb-4 text-sm font-bold text-[#0B7A72]">{msg}</div>
@@ -754,14 +734,8 @@ function ChallengesManager() {
         </div>
       ) : (
         <div>
-          <button
-            type="button"
-            onClick={startAdd}
-            className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer mb-5"
-          >
-            <Plus className="w-4 h-4" />
-            เพิ่มด่านใหม่
-          </button>
+          {/* เพิ่มด่านแบบอัปโหลดสคริปต์ (build เข้า image) — ช่องทางเดียวในการเพิ่มด่าน */}
+          <UploadChallengePanel onDone={load} />
 
           {loading ? (
             <div className="flex items-center gap-2 py-12 justify-center text-[#31302E] font-bold">
@@ -849,6 +823,297 @@ function ChallengesManager() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ==========================================================================
+// เพิ่มด่านแบบอัปโหลดสคริปต์ (build เข้า image) + ติดตามสถานะ build
+// ==========================================================================
+function UploadChallengePanel({ onDone }: { onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [id, setId] = useState("");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
+  const [difficulty, setDifficulty] = useState(1);
+  const [port, setPort] = useState("");
+  const [description, setDescription] = useState("");
+  const [appFile, setAppFile] = useState<File | null>(null);
+  const [reqFile, setReqFile] = useState<File | null>(null);
+  const [phase, setPhase] = useState<
+    "idle" | "working" | "building" | "success" | "failed"
+  >("idle");
+  const [log, setLog] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+
+  const busy = phase === "working" || phase === "building";
+
+  function close() {
+    setOpen(false);
+    setId("");
+    setTitle("");
+    setCategory("");
+    setDifficulty(1);
+    setPort("");
+    setDescription("");
+    setAppFile(null);
+    setReqFile(null);
+    setPhase("idle");
+    setLog([]);
+    setErr("");
+  }
+
+  async function poll(buildId: string, newId: string) {
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let fails = 0;
+    for (let i = 0; i < 300; i++) {
+      await sleep(3000);
+      try {
+        const s = await apiAdminBuildStatus(buildId);
+        fails = 0;
+        setLog(s.log_tail || []);
+        if (s.status === "success") {
+          try {
+            await apiAdminActivateChallenge(newId);
+          } catch {
+            /* ด่าน build สำเร็จแล้ว แค่เปิดใช้งานพลาด — ไม่ critical */
+          }
+          setPhase("success");
+          onDone();
+          return;
+        }
+        if (s.status === "failed") {
+          setErr(s.error || "build ล้มเหลว");
+          try {
+            await apiAdminRollbackChallenge(newId);
+          } catch {
+            /* rollback พลาด — ยังโชว์ log ให้ดูได้ */
+          }
+          setPhase("failed");
+          return;
+        }
+      } catch {
+        // ชั่วคราว (เช่น Lab Manager รีโหลด config ตอน build เสร็จ) — ลองใหม่
+        if (++fails > 20) {
+          setErr("ขาดการติดต่อ Lab Manager นานเกินไป");
+          setPhase("failed");
+          return;
+        }
+      }
+    }
+    setErr("build นานเกินไป (timeout)");
+    setPhase("failed");
+  }
+
+  async function submit() {
+    setErr("");
+    if (!id.trim() || !title.trim()) {
+      setErr("กรอก id และ ชื่อด่าน ให้ครบ");
+      return;
+    }
+    if (!appFile) {
+      setErr("แนบไฟล์ app.py ด้วย");
+      return;
+    }
+    const form = new FormData();
+    form.append("id", id.trim().toLowerCase());
+    form.append("title", title.trim());
+    form.append("category", category.trim());
+    form.append("difficulty", String(difficulty));
+    form.append("description", description);
+    form.append("port", port);
+    form.append("app_file", appFile);
+    if (reqFile) form.append("req_file", reqFile);
+
+    setPhase("working");
+    setLog([]);
+    let newId = "";
+    let buildId = "";
+    try {
+      const r = await apiAdminUploadChallenge(form);
+      newId = r.id;
+      buildId = r.build_id;
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "อัปโหลดไม่สำเร็จ");
+      setPhase("idle");
+      return;
+    }
+    setPhase("building");
+    await poll(buildId, newId);
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer mb-5"
+      >
+        <Upload className="w-4 h-4" />
+        เพิ่มด่านใหม่ (อัปโหลดสคริปต์ + build)
+      </button>
+    );
+  }
+
+  return (
+    <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-5">
+      <h2 className="text-xl font-bold mb-1 flex items-center gap-2">
+        <Upload className="w-5 h-5 text-[#FFB020] inline" />
+        เพิ่มด่านจากไฟล์ (อัปโหลดสคริปต์ → build เข้า image)
+      </h2>
+
+      {/* ฟอร์ม (ล็อกตอนกำลังทำงาน) */}
+      <fieldset
+        disabled={busy || phase === "success"}
+        className="disabled:opacity-60"
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <Field label="id (a-z 0-9 และ -) *">
+            <input
+              className={`${inputCls} font-mono`}
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+              placeholder="csrf-demo"
+            />
+          </Field>
+          <Field label="ชื่อด่าน (title) *">
+            <input
+              className={inputCls}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="โอนเงินข้ามเว็บ (CSRF)"
+            />
+          </Field>
+          <Field label="หมวด (category)">
+            <input
+              className={inputCls}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder="CSRF"
+            />
+          </Field>
+          <Field label="ความยาก">
+            <select
+              className={inputCls}
+              value={difficulty}
+              onChange={(e) => setDifficulty(Number(e.target.value))}
+            >
+              <option value={1}>1 — ง่าย</option>
+              <option value={2}>2 — กลาง</option>
+              <option value={3}>3 — ยาก</option>
+            </select>
+          </Field>
+          <Field label="port ภายในที่เว็บรัน (เว้นว่าง = ให้ระบบเลือก)">
+            <input
+              type="number"
+              className={inputCls}
+              value={port}
+              onChange={(e) => setPort(e.target.value)}
+              placeholder="เช่น 5005"
+            />
+          </Field>
+          <Field label="คำอธิบายสั้นๆ">
+            <input
+              className={inputCls}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        {/* อัปโหลดไฟล์ */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-bold text-[#F2F4F1]/70">
+              ไฟล์ app.py *
+            </span>
+            <span className="inline-flex items-center gap-2 bg-[#1C1A16] hover:bg-[#1C1A16]/70 px-3.5 py-2.5 rounded-lg cursor-pointer text-xs font-bold">
+              <FileCode className="w-4 h-4 text-[#FFB020]" />
+              {appFile ? appFile.name : "เลือกไฟล์ app.py"}
+              <input
+                type="file"
+                accept=".py,text/x-python"
+                onChange={(e) => setAppFile(e.target.files?.[0] || null)}
+                className="sr-only"
+              />
+            </span>
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-bold text-[#F2F4F1]/70">
+              requirements.txt (ถ้ามี)
+            </span>
+            <span className="inline-flex items-center gap-2 bg-[#1C1A16] hover:bg-[#1C1A16]/70 px-3.5 py-2.5 rounded-lg cursor-pointer text-xs font-bold">
+              <FileCode className="w-4 h-4 text-[#BEBEBE]" />
+              {reqFile ? reqFile.name : "เลือก requirements.txt (ไม่บังคับ)"}
+              <input
+                type="file"
+                accept=".txt"
+                onChange={(e) => setReqFile(e.target.files?.[0] || null)}
+                className="sr-only"
+              />
+            </span>
+          </label>
+        </div>
+      </fieldset>
+    
+      {/* สถานะ */}
+      {err && (
+        <div className="mb-3 text-sm font-bold text-[#FFB020] bg-[#842E2E]/30 rounded-lg p-3">
+          {err}
+        </div>
+      )}
+      {phase === "building" && (
+        <div className="mb-3 text-sm font-bold text-[#FFB020] flex items-center gap-2">
+          <Hammer className="w-4 h-4 animate-pulse" />
+          กำลัง build image... (หลายนาที — เปิดหน้านี้ค้างไว้)
+        </div>
+      )}
+      {phase === "success" && (
+        <div className="mb-3 text-sm font-bold text-[#4ADE80] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          build สำเร็จ — เปิดให้เล่นแล้ว ✓
+        </div>
+      )}
+      {phase === "failed" && (
+        <div className="mb-3 text-sm font-bold text-[#842E2E] bg-[#842E2E]/20 rounded-lg p-3">
+          ❌ build ล้มเหลว — ถอดด่านออกให้แล้ว (ระบบกลับมาปกติ)
+        </div>
+      )}
+
+      {/* log ของ build */}
+      {log.length > 0 && (
+        <pre className="mb-4 max-h-48 overflow-y-auto bg-[#1C1A16] text-[#0B7A72] text-[11px] font-mono rounded-lg p-3 whitespace-pre-wrap">
+          {log.join("\n")}
+        </pre>
+      )}
+
+      {/* ปุ่ม */}
+      <div className="flex items-center gap-3">
+        {phase !== "success" && (
+          <button
+            type="button"
+            onClick={submit}
+            disabled={busy}
+            className="inline-flex items-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer disabled:opacity-60"
+          >
+            {busy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+            {phase === "building" ? "กำลัง build..." : "อัปโหลด + build"}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={close}
+          disabled={busy}
+          className="inline-flex items-center gap-2 bg-[#1C1A16] text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg cursor-pointer disabled:opacity-40"
+        >
+          <X className="w-4 h-4" />
+          {phase === "success" ? "ปิด" : "ยกเลิก"}
+        </button>
+      </div>
     </div>
   );
 }

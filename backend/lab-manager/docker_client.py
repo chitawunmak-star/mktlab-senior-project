@@ -26,6 +26,9 @@ from docker.errors import NotFound, APIError
 # ชื่อ image ที่เรา build ไว้จาก Dockerfile หลัก (ดู README)
 LAB_IMAGE = "cyber-range-lab:dev"
 
+# โฟลเดอร์ backend (build context) = โฟลเดอร์แม่ของ lab-manager/ (ที่มี Dockerfile)
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 # ==========================================================================
 # DEV_MODE: สวิตช์โหมดพัฒนา
 #   True  = ฟิกซ์รหัสผ่าน SSH เป็น "player123" ทุก instance (ทดสอบง่าย)
@@ -116,6 +119,35 @@ class LabManager:
         # from_env() จะอ่าน config การเชื่อม Docker จาก environment ให้อัตโนมัติ
         # (บน Linux ปกติคือต่อผ่าน /var/run/docker.sock)
         self.client = docker.from_env()
+
+    def build_image(self, on_log=None) -> bool:
+        """
+        Build image หลัก (cyber-range-lab:dev) ใหม่จาก Dockerfile ในโฟลเดอร์ backend
+        ใช้ตอน admin เพิ่มด่านใหม่ผ่านเว็บ (อบด่านใหม่เข้า image)
+
+        on_log(str): ถ้าส่งมา จะถูกเรียกทุกบรรทัด log ของ build (เอาไปโชว์หน้าเว็บ)
+        คืน True เมื่อสำเร็จ; ถ้า build พังจะ raise RuntimeError พร้อมข้อความ error
+        """
+        # ใช้ low-level API เพื่อ stream log ทีละบรรทัด (decode=True = ได้เป็น dict)
+        stream = self.client.api.build(
+            path=BACKEND_DIR,
+            dockerfile="Dockerfile",
+            tag=LAB_IMAGE,
+            rm=True,
+            forcerm=True,
+            decode=True,
+        )
+        for chunk in stream:
+            if "stream" in chunk:
+                line = chunk["stream"].rstrip("\n")
+                if line and on_log:
+                    on_log(line)
+            if "error" in chunk:
+                msg = chunk["error"].strip()
+                if on_log:
+                    on_log("ERROR: " + msg)
+                raise RuntimeError(msg)
+        return True
 
     def _generate_flag(self, challenge_id: str) -> str:
         """สุ่ม flag ไม่ซ้ำกันต่อ instance เพื่อกันการแชร์เฉลย"""
