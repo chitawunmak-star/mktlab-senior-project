@@ -43,6 +43,7 @@ def upload():
     category = (f.get("category") or "").strip()
     difficulty = _clamp_difficulty(f.get("difficulty"))
     description = f.get("description") or ""
+    hints_text = f.get("hints") or ""
     try:
         port = int(f.get("port") or 0)
     except (ValueError, TypeError):
@@ -78,9 +79,9 @@ def upload():
     # ---- 2) เพิ่มแถว DB (ยังไม่เปิดให้เล่นจนกว่า build เสร็จ) ----
     try:
         db.execute(
-            "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (cid, title, category, difficulty, description, False, 0),
+            "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (cid, title, category, difficulty, description, False, 0, hints_text),
         )
     except Exception as e:
         scaffold.unscaffold_challenge(cid)   # rollback การต่อสาย

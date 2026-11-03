@@ -23,9 +23,12 @@ import {
   apiStopLab,
   apiPrelabQuestion,
   apiPrelabVerify,
+  apiHintState,
+  apiHintNext,
   isLoggedIn,
   type LabConnection,
   type PrelabQuestion,
+  type HintState,
 } from "@/lib/api";
 
 export default function PlayPage() {
@@ -60,6 +63,13 @@ export default function PlayPage() {
   );
   const [solved, setSolved] = useState(false);
   const [stopping, setStopping] = useState(false);
+
+  // ----- hint (ขอคำใบ้ เสียแต้ม) -----
+  const [hintState, setHintState] = useState<HintState | null>(null);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [hintErr, setHintErr] = useState("");
+  const [hintOpen, setHintOpen] = useState(false); // เปิด/ปิดกล่องคำใบ้
+  const [currentHint, setCurrentHint] = useState(""); // โชว์เฉพาะคำใบ้ล่าสุด
 
   const [showTerm, setShowTerm] = useState(false);
   const [termKey, setTermKey] = useState(0);
@@ -104,6 +114,39 @@ export default function PlayPage() {
     const t = setTimeout(() => setShowTerm(true), 2500);
     return () => clearTimeout(t);
   }, [conn]);
+
+  // ---- พอเข้า lab: ดึงสถานะคำใบ้ (เหลือกี่ขั้น / ขอไปแล้วกี่ขั้น) ----
+  useEffect(() => {
+    if (phase !== "lab") return;
+    apiHintState(challengeId)
+      .then((s) => {
+        setHintState(s);
+        // ถ้าเคยขอไว้แล้ว โชว์คำใบ้ "ขั้นล่าสุด" ที่ปลดล็อกไว้
+        if (s.revealed.length > 0) {
+          setCurrentHint(s.revealed[s.revealed.length - 1]);
+        }
+      })
+      .catch(() => {});
+  }, [phase, challengeId]);
+
+  async function requestHint() {
+    setHintBusy(true);
+    setHintErr("");
+    try {
+      const r = await apiHintNext(challengeId);
+      // อัปเดตตัวนับ แล้วแทนที่คำใบ้เก่าด้วยอันล่าสุด (อันเก่าหายไป)
+      setHintState((prev) =>
+        prev
+          ? { ...prev, used: r.used, total: r.total, cost: r.cost }
+          : { total: r.total, used: r.used, cost: r.cost, revealed: [] }
+      );
+      setCurrentHint(r.hint);
+    } catch (err) {
+      setHintErr(err instanceof Error ? err.message : "ขอคำใบ้ไม่สำเร็จ");
+    } finally {
+      setHintBusy(false);
+    }
+  }
 
   const submitGate = useCallback(async () => {
     if (!question) return;
@@ -400,6 +443,94 @@ export default function PlayPage() {
               <RefreshCw className="w-3.5 h-3.5" />
               โหลดใหม่
             </button>
+
+            {/* ไอคอนคำใบ้ — กดแล้วเด้งกล่องออกมา (โชว์เฉพาะคำใบ้ล่าสุด) */}
+            {hintState && hintState.total > 0 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setHintOpen((o) => !o)}
+                  title="ขอคำใบ้"
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                    hintOpen
+                      ? "text-[#FFB020]"
+                      : "text-[#F2F4F1]/80 hover:text-[#FFB020]"
+                  }`}
+                >
+                  <Lightbulb className="w-4 h-4" />
+                  คำใบ้
+                  {hintState.used > 0 && (
+                    <span className="text-[#FFB020]">
+                      {hintState.used}/{hintState.total}
+                    </span>
+                  )}
+                </button>
+
+                {hintOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-80 bg-[#1C1A16] border border-[#FFB020]/30 rounded-xl p-4 z-30 shadow-2xl text-left">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <div className="text-sm font-bold text-[#FFB020] flex items-center gap-1.5">
+                        <Lightbulb className="w-4 h-4" />
+                        คำใบ้ {hintState.used}/{hintState.total}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHintOpen(false)}
+                        className="text-[#F2F4F1]/50 hover:text-[#F2F4F1] cursor-pointer"
+                        title="ปิด"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* กล่องข้อความคำใบ้ (โชว์เฉพาะอันล่าสุด) */}
+                    {currentHint ? (
+                      <div className="bg-[#31302E] rounded-lg px-3.5 py-3 text-sm font-bold text-[#F2F4F1] leading-relaxed min-h-[64px]">
+                        {currentHint}
+                      </div>
+                    ) : (
+                      <div className="text-xs font-bold text-[#F2F4F1]/50 py-3">
+                        กดปุ่มด้านล่างเพื่อขอคำใบ้ขั้นแรก (เสีย 10 แต้ม)
+                      </div>
+                    )}
+
+                    {hintErr && (
+                      <div className="text-xs font-bold text-[#FFB020] mt-2">
+                        {hintErr}
+                      </div>
+                    )}
+
+                    {/* ปุ่มขอคำใบ้ถัดไป / ครบแล้ว */}
+                    <div className="mt-3">
+                      {hintState.used < hintState.total ? (
+                        <button
+                          type="button"
+                          onClick={requestHint}
+                          disabled={hintBusy}
+                          className="w-full inline-flex items-center justify-center gap-2 bg-[#31302E] hover:bg-[#FFB020] hover:text-[#1C1A16] text-[#F2F4F1] font-bold text-xs py-2.5 px-4 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                        >
+                          {hintBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Lightbulb className="w-4 h-4" />
+                          )}
+                          {hintState.used === 0
+                            ? `ขอคำใบ้ (−${hintState.cost} แต้ม)`
+                            : `ขอคำใบ้ถัดไป (เหลือ ${
+                                hintState.total - hintState.used
+                              }) −${hintState.cost} แต้ม`}
+                        </button>
+                      ) : (
+                        <div className="text-center text-xs font-bold text-[#F2F4F1]/50 py-1.5">
+                          ขอคำใบ้ครบทุกขั้นแล้ว (−{hintState.used * hintState.cost}{" "}
+                          แต้ม)
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

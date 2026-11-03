@@ -168,6 +168,7 @@ export type DashboardData = {
     categories_total: number;
     last_active: string | null;
     streak_days: number;
+    total_score?: number;
   };
   recent_challenges: {
     id: string;
@@ -310,6 +311,31 @@ export async function apiStopLab(
   containerId: string
 ): Promise<{ status: string }> {
   return apiFetch<{ status: string }>(`/labs/${containerId}/stop`, {
+    method: "POST",
+    auth: true,
+  });
+}
+
+// --------------------------------------------------------------------------
+// คำใบ้ (hint) — เผยทีละขั้น, ขอแล้วลดแต้มตอนแก้สำเร็จ (ขั้นละ -10)
+// --------------------------------------------------------------------------
+export type HintState = {
+  total: number; // ด่านนี้มีคำใบ้กี่ขั้น
+  used: number; // ขอไปแล้วกี่ขั้น
+  cost: number; // ขั้นละกี่แต้ม (10)
+  revealed: string[]; // คำใบ้ที่ปลดล็อกแล้ว
+};
+
+/** GET /challenges/:id/hints — สถานะคำใบ้ของด่านนี้ (ต้อง login) */
+export async function apiHintState(challengeId: string): Promise<HintState> {
+  return apiFetch<HintState>(`/challenges/${challengeId}/hints`, { auth: true });
+}
+
+/** POST /challenges/:id/hints/next — ขอคำใบ้ขั้นถัดไป (ต้อง login) */
+export async function apiHintNext(
+  challengeId: string
+): Promise<{ total: number; used: number; cost: number; hint: string }> {
+  return apiFetch(`/challenges/${challengeId}/hints/next`, {
     method: "POST",
     auth: true,
   });
@@ -469,6 +495,7 @@ export async function apiAdminDeleteLesson(
 export type AdminChallenge = ChallengeMeta & {
   sort_order?: number;
   playable: boolean;
+  hints?: string;
 };
 
 // ข้อมูลที่ฟอร์ม admin ส่งไปสร้าง/แก้ด่าน
@@ -480,6 +507,7 @@ export type ChallengeInput = {
   description: string;
   available: boolean;
   sort_order: number;
+  hints: string; // คำใบ้ 1 บรรทัด/ขั้น (สูงสุด 3)
 };
 
 /** GET /admin/challenges — คลังด่านทั้งหมด (ต้องเป็น admin) */

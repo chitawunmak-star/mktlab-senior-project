@@ -19,6 +19,7 @@ import lab_client
 import lessons
 import challenges_admin
 import dynamic_challenges
+import hints
 import prelab
 from logsetup import setup_logging
 
@@ -248,14 +249,34 @@ def route_submit_flag(cid):
     if not correct:
         return jsonify({"correct": False, "message": "flag ไม่ถูกต้อง ลองใหม่"}), 200
 
-    # flag ถูก -> บันทึก solve (ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม, เก็บเวลาแรก)
+    # flag ถูก -> บันทึก solve + แต้มที่ได้ (100 - 10 x จำนวนคำใบ้ที่ขอ)
+    # ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม เก็บแต้ม+เวลาของครั้งแรกไว้
     user_id = request.user["user_id"]
+    earned = hints.earned_for(cid, user_id)
     db.execute(
-        "INSERT INTO challenge_solves (user_id, challenge_id) VALUES (%s, %s) "
+        "INSERT INTO challenge_solves (user_id, challenge_id, earned_points) VALUES (%s, %s, %s) "
         "ON DUPLICATE KEY UPDATE solved_at = solved_at",
-        (user_id, cid),
+        (user_id, cid, earned),
     )
-    return jsonify({"correct": True, "points": 100, "message": "ยินดีด้วย! แก้สำเร็จ"}), 200
+    return jsonify({"correct": True, "points": earned, "message": "ยินดีด้วย! แก้สำเร็จ"}), 200
+
+
+# ----- คำใบ้ (hint) — เผยทีละขั้น, ขอแล้วลดแต้มตอนแก้สำเร็จ -----
+@app.route("/challenges/<cid>/hints", methods=["GET"])
+@auth.require_auth
+def route_hints_state(cid):
+    """สถานะคำใบ้ของด่านนี้ (total, used, cost, คำใบ้ที่ปลดล็อกแล้ว)"""
+    return jsonify(hints.get_state(cid, request.user["user_id"])), 200
+
+
+@app.route("/challenges/<cid>/hints/next", methods=["POST"])
+@auth.require_auth
+def route_hints_next(cid):
+    """ขอคำใบ้ขั้นถัดไป (คืนคำใบ้ 1 ขั้น)"""
+    r = hints.reveal_next(cid, request.user["user_id"])
+    if r is None:
+        return jsonify({"error": "ไม่มีคำใบ้เพิ่มแล้ว"}), 400
+    return jsonify(r), 200
 
 
 @app.route("/labs/<container_id>/stop", methods=["POST"])

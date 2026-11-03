@@ -39,15 +39,26 @@ def _parse_body() -> dict:
         "description": data.get("description") or "",
         "available": bool(data.get("available")),
         "sort_order": sort_order,
+        "hints": data.get("hints") or "",           # คำใบ้ 1 บรรทัด/ขั้น
     }
 
 
 def list_admin():
-    """GET /admin/challenges — คืนด่านทั้งหมด (แนบ playable ให้ UI เตือน)"""
+    """GET /admin/challenges — คืนด่านทั้งหมด (แนบ playable + hints ให้หน้า admin)"""
+    # ดึง hints ของทุกด่านมาแปะ (เฉพาะหน้า admin — ไม่หลุดไป endpoint สาธารณะ)
+    conn = db.get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id, hints FROM challenges")
+        hints_map = {r["id"]: (r.get("hints") or "") for r in cur.fetchall()}
+    finally:
+        conn.close()
+
     items = []
     for c in catalog.all_challenges():
         item = dict(c)
         item["playable"] = c["id"] in catalog.BUILTIN_PLAYABLE  # มีโค้ด lab จริงไหม
+        item["hints"] = hints_map.get(c["id"], "")
         items.append(item)
     return jsonify({"challenges": items}), 200
 
@@ -63,10 +74,10 @@ def create():
         return jsonify({"error": "id นี้มีอยู่แล้ว"}), 409
 
     db.execute(
-        "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
         (v["id"], v["title"], v["category"], v["difficulty"], v["description"],
-         v["available"], v["sort_order"]),
+         v["available"], v["sort_order"], v["hints"]),
     )
     return jsonify({"message": "เพิ่มด่านแล้ว", "id": v["id"]}), 201
 
@@ -81,9 +92,9 @@ def update(cid):
 
     db.execute(
         "UPDATE challenges SET title=%s, category=%s, difficulty=%s, description=%s, "
-        "available=%s, sort_order=%s WHERE id=%s",
+        "available=%s, sort_order=%s, hints=%s WHERE id=%s",
         (v["title"], v["category"], v["difficulty"], v["description"],
-         v["available"], v["sort_order"], cid),
+         v["available"], v["sort_order"], v["hints"], cid),
     )
     return jsonify({"message": "บันทึกด่านแล้ว"}), 200
 

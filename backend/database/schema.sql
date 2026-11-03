@@ -79,10 +79,27 @@ CREATE TABLE IF NOT EXISTS challenge_solves (
     challenge_id  VARCHAR(50) NOT NULL,
     solved_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
+    -- แต้มที่ได้จริงตอนแก้สำเร็จ = 100 - (10 x จำนวนคำใบ้ที่ขอไปในด่านนี้)
+    earned_points INT NOT NULL DEFAULT 0,
+
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
 
     -- 1 คน แก้ 1 challenge นับได้ครั้งเดียว (กันนับซ้ำถ้าแก้โจทย์เดิมหลายรอบ)
     UNIQUE KEY unique_solve (user_id, challenge_id)
+) ENGINE=InnoDB;
+
+
+-- --------------------------------------------------------------------------
+-- hint_usage — จำว่าผู้เล่นแต่ละคนขอคำใบ้ของด่านไหนไปกี่ขั้น
+--    ใช้คำนวณแต้มตอนแก้สำเร็จ (ยิ่งขอคำใบ้เยอะ แต้มยิ่งลด)
+-- --------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS hint_usage (
+    user_id       INT NOT NULL,
+    challenge_id  VARCHAR(64) NOT NULL,
+    hints_used    INT NOT NULL DEFAULT 0,   -- ขอคำใบ้ไปแล้วกี่ขั้น
+
+    PRIMARY KEY (user_id, challenge_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 
@@ -128,6 +145,7 @@ CREATE TABLE IF NOT EXISTS challenges (
     available     BOOLEAN NOT NULL DEFAULT FALSE, -- เปิดให้เล่นจริงไหม
     sort_order    INT NOT NULL DEFAULT 0,
     image_url     VARCHAR(512) NOT NULL DEFAULT '', -- รูปปกการ์ด (URL/path เช่น /SVG-MKTT1/img01.svg)
+    hints         TEXT,                             -- คำใบ้ 1 บรรทัด/ขั้น (สูงสุด 3) — ขอแล้วลดแต้ม
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

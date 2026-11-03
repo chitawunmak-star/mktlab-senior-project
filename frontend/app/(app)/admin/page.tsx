@@ -487,6 +487,7 @@ function ChallengesManager() {
       description: c.description,
       available: c.available,
       sort_order: c.sort_order ?? 0,
+      hints: c.hints ?? "",
       cardImage: getCustomCardImage(c.id),
     });
     setMsg("");
@@ -686,6 +687,18 @@ function ChallengesManager() {
             />
           </Field>
 
+          <Field label="คำใบ้ (1 บรรทัด = 1 ขั้น, สูงสุด 3 — ผู้เล่นขอแล้วเสีย 10 แต้ม/ขั้น)">
+            <textarea
+              className={inputCls}
+              rows={3}
+              value={form.hints}
+              onChange={(e) => set("hints", e.target.value)}
+              placeholder={
+                "ลองดูว่า input ถูกกรองไหม\nเครื่องหมาย ' ทำให้ query พัง\nลอง admin' -- ในช่อง username"
+              }
+            />
+          </Field>
+
           <label className="flex items-center gap-2.5 mt-2 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -838,6 +851,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
   const [difficulty, setDifficulty] = useState(1);
   const [port, setPort] = useState("");
   const [description, setDescription] = useState("");
+  const [hints, setHints] = useState("");
   const [appFile, setAppFile] = useState<File | null>(null);
   const [reqFile, setReqFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<
@@ -856,6 +870,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     setDifficulty(1);
     setPort("");
     setDescription("");
+    setHints("");
     setAppFile(null);
     setReqFile(null);
     setPhase("idle");
@@ -921,6 +936,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     form.append("category", category.trim());
     form.append("difficulty", String(difficulty));
     form.append("description", description);
+    form.append("hints", hints);
     form.append("port", port);
     form.append("app_file", appFile);
     if (reqFile) form.append("req_file", reqFile);
@@ -1020,6 +1036,18 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
             />
           </Field>
         </div>
+
+        <Field label="คำใบ้ (1 บรรทัด = 1 ขั้น, สูงสุด 3 — ผู้เล่นขอแล้วเสีย 10 แต้ม/ขั้น)">
+          <textarea
+            className={inputCls}
+            rows={3}
+            value={hints}
+            onChange={(e) => setHints(e.target.value)}
+            placeholder={
+              "คำใบ้ขั้นที่ 1\nคำใบ้ขั้นที่ 2\nคำใบ้ขั้นที่ 3"
+            }
+          />
+        </Field>
 
         {/* อัปโหลดไฟล์ */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2">

@@ -58,7 +58,8 @@ def get_dashboard():
     try:
         cur = conn.cursor(dictionary=True)
         cur.execute(
-            "SELECT challenge_id, solved_at FROM challenge_solves WHERE user_id = %s ORDER BY solved_at DESC",
+            "SELECT challenge_id, solved_at, earned_points FROM challenge_solves "
+            "WHERE user_id = %s ORDER BY solved_at DESC",
             (uid,),
         )
         solves = cur.fetchall()
@@ -70,6 +71,9 @@ def get_dashboard():
 
     # ---- นับด่านที่ผ่าน ----
     solved_count = len(solved_set)
+
+    # ---- คะแนนรวม = ผลรวมแต้มที่ได้จากทุกด่านที่แก้สำเร็จ ----
+    total_score = sum(int(s.get("earned_points") or 0) for s in solves)
 
     # ---- นับหมวดที่เคลียร์ครบ ----
     # จับคู่ challenge -> หมวด จากแคตตาล็อก แล้วดูว่าแต่ละหมวดแก้ครบทุกด่านไหม
@@ -109,6 +113,7 @@ def get_dashboard():
             "categories_total": categories_total,
             "last_active": last_active,      # เช่น "2026-10-16" หรือ null ถ้ายังไม่เคยเล่น
             "streak_days": streak_days,
+            "total_score": total_score,      # คะแนนรวม (หลังหักคำใบ้)
         },
         "recent_challenges": recent,
         # แท็บ "บันทึก" (bookmark) ยังไม่มีระบบ — คืน [] ไว้ก่อน (future feature)
