@@ -35,9 +35,15 @@ function sanitize(html: string): string {
       const allow = ALLOWED_ATTR[tag] || new Set<string>();
       Array.from(el.attributes).forEach((attr) => {
         const name = attr.name.toLowerCase();
+        // อนุญาต data:image/... เฉพาะ src ของ <img> (รูปอัปจากเครื่อง) — ยังบล็อก javascript: และ data: อื่นๆ
+        const isInlineImage =
+          tag === "IMG" &&
+          name === "src" &&
+          /^\s*data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(attr.value);
         const isBadUrl =
           (name === "href" || name === "src") &&
-          /^\s*(javascript|data):/i.test(attr.value);
+          /^\s*(javascript|data):/i.test(attr.value) &&
+          !isInlineImage;
         if (!allow.has(name) || isBadUrl) el.removeAttribute(attr.name);
       });
       if (tag === "A") {

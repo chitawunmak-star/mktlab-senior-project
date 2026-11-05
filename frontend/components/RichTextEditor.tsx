@@ -12,6 +12,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Placeholder from "@tiptap/extension-placeholder";
+import { fileToCardImage } from "@/lib/cardImages";
 import {
   Bold,
   Italic,
@@ -207,8 +208,22 @@ function setLink(editor: Editor) {
 }
 
 function insertImage(editor: Editor) {
-  const url = window.prompt("วาง URL รูปภาพ");
-  if (url) editor.chain().focus().setImage({ src: url }).run();
+  // เลือกไฟล์รูปจากเครื่อง -> ย่อเป็น data URL -> แทรกลงเนื้อหาเลย
+  // (ยังรองรับวาง URL ได้ด้วย ถ้ากดยกเลิกการเลือกไฟล์)
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/png,image/jpeg,image/webp";
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToCardImage(file);
+      editor.chain().focus().setImage({ src: dataUrl }).run();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "แทรกรูปไม่สำเร็จ");
+    }
+  };
+  input.click();
 }
 
 function MenuBtn({
