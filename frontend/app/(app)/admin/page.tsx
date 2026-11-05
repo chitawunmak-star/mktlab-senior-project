@@ -853,7 +853,6 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
   const [description, setDescription] = useState("");
   const [hints, setHints] = useState("");
   const [appFile, setAppFile] = useState<File | null>(null);
-  const [reqFile, setReqFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<
     "idle" | "working" | "building" | "success" | "failed"
   >("idle");
@@ -872,7 +871,6 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     setDescription("");
     setHints("");
     setAppFile(null);
-    setReqFile(null);
     setPhase("idle");
     setLog([]);
     setErr("");
@@ -939,7 +937,6 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     form.append("hints", hints);
     form.append("port", port);
     form.append("app_file", appFile);
-    if (reqFile) form.append("req_file", reqFile);
 
     setPhase("working");
     setLog([]);
@@ -1049,8 +1046,8 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
           />
         </Field>
 
-        {/* อัปโหลดไฟล์ */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-2">
+        {/* อัปโหลดไฟล์ app.py */}
+        <div className="mb-2">
           <label className="flex flex-col gap-1.5">
             <span className="text-xs font-bold text-[#F2F4F1]/70">
               ไฟล์ app.py *
@@ -1062,21 +1059,6 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
                 type="file"
                 accept=".py,text/x-python"
                 onChange={(e) => setAppFile(e.target.files?.[0] || null)}
-                className="sr-only"
-              />
-            </span>
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-xs font-bold text-[#F2F4F1]/70">
-              requirements.txt (ถ้ามี)
-            </span>
-            <span className="inline-flex items-center gap-2 bg-[#1C1A16] hover:bg-[#1C1A16]/70 px-3.5 py-2.5 rounded-lg cursor-pointer text-xs font-bold">
-              <FileCode className="w-4 h-4 text-[#BEBEBE]" />
-              {reqFile ? reqFile.name : "เลือก requirements.txt (ไม่บังคับ)"}
-              <input
-                type="file"
-                accept=".txt"
-                onChange={(e) => setReqFile(e.target.files?.[0] || null)}
                 className="sr-only"
               />
             </span>

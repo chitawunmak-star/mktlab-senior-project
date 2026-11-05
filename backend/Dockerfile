@@ -103,6 +103,8 @@ RUN chown -R labuser:labuser /app/challenges/source-secret
 
 
 
+
+
 # NEW_CHALLENGE_INSTALL — new_challenge.py แทรกบล็อกติดตั้งด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 
 # --- ติดตั้งไฟล์ของ Challenge #2 ---
