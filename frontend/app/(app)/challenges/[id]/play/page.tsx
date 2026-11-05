@@ -30,6 +30,7 @@ import {
   type PrelabQuestion,
   type HintState,
 } from "@/lib/api";
+import HintPanel from "@/components/HintPanel";
 
 export default function PlayPage() {
   const params = useParams();
@@ -59,7 +60,7 @@ export default function PlayPage() {
   const [flag, setFlag] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string } | null>(
-    null
+    null,
   );
   const [solved, setSolved] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -68,8 +69,7 @@ export default function PlayPage() {
   const [hintState, setHintState] = useState<HintState | null>(null);
   const [hintBusy, setHintBusy] = useState(false);
   const [hintErr, setHintErr] = useState("");
-  const [hintOpen, setHintOpen] = useState(false); // เปิด/ปิดกล่องคำใบ้
-  const [currentHint, setCurrentHint] = useState(""); // โชว์เฉพาะคำใบ้ล่าสุด
+  const [hintOpen, setHintOpen] = useState(false); // เปิด/ปิดการ์ดคำใบ้ — ปิดไว้ก่อน เปิดเมื่อกดปุ่ม "คำใบ้"
 
   const [showTerm, setShowTerm] = useState(false);
   const [termKey, setTermKey] = useState(0);
@@ -103,7 +103,9 @@ export default function PlayPage() {
     apiStartLab(challengeId)
       .then(setConn)
       .catch((err) =>
-        setStartError(err instanceof Error ? err.message : "สร้าง lab ไม่สำเร็จ")
+        setStartError(
+          err instanceof Error ? err.message : "สร้าง lab ไม่สำเร็จ",
+        ),
       )
       .finally(() => setStarting(false));
   }, [phase, challengeId]);
@@ -119,13 +121,7 @@ export default function PlayPage() {
   useEffect(() => {
     if (phase !== "lab") return;
     apiHintState(challengeId)
-      .then((s) => {
-        setHintState(s);
-        // ถ้าเคยขอไว้แล้ว โชว์คำใบ้ "ขั้นล่าสุด" ที่ปลดล็อกไว้
-        if (s.revealed.length > 0) {
-          setCurrentHint(s.revealed[s.revealed.length - 1]);
-        }
-      })
+      .then(setHintState) // revealed = คำใบ้ที่เคยขอไว้แล้วทุกขั้น
       .catch(() => {});
   }, [phase, challengeId]);
 
@@ -134,13 +130,13 @@ export default function PlayPage() {
     setHintErr("");
     try {
       const r = await apiHintNext(challengeId);
-      // อัปเดตตัวนับ แล้วแทนที่คำใบ้เก่าด้วยอันล่าสุด (อันเก่าหายไป)
-      setHintState((prev) =>
-        prev
-          ? { ...prev, used: r.used, total: r.total, cost: r.cost }
-          : { total: r.total, used: r.used, cost: r.cost, revealed: [] }
-      );
-      setCurrentHint(r.hint);
+      // อัปเดตตัวนับ แล้วต่อคำใบ้ใหม่ท้ายรายการ (คำใบ้เก่ายังอยู่ครบ)
+      setHintState((prev) => ({
+        total: r.total,
+        used: r.used,
+        cost: r.cost,
+        revealed: [...(prev?.revealed ?? []), r.hint],
+      }));
     } catch (err) {
       setHintErr(err instanceof Error ? err.message : "ขอคำใบ้ไม่สำเร็จ");
     } finally {
@@ -185,7 +181,11 @@ export default function PlayPage() {
     setSubmitting(true);
     setResult(null);
     try {
-      const r = await apiSubmitFlag(challengeId, conn.container_id, flag.trim());
+      const r = await apiSubmitFlag(
+        challengeId,
+        conn.container_id,
+        flag.trim(),
+      );
       if (r.correct) {
         setSolved(true);
         setResult({ ok: true, msg: r.message ?? "ถูกต้อง! แก้สำเร็จ 🎉" });
@@ -360,7 +360,9 @@ export default function PlayPage() {
     return (
       <div className="flex-1 flex flex-col items-center justify-center py-24 gap-3 text-[#31302E]">
         <Loader2 className="w-8 h-8 animate-spin text-[#0B7A72]" />
-        <div className="font-bold">กำลังสร้าง Lab ให้คุณ... (อาจใช้เวลาสักครู่)</div>
+        <div className="font-bold">
+          กำลังสร้าง Lab ให้คุณ... (อาจใช้เวลาสักครู่)
+        </div>
       </div>
     );
   }
@@ -385,8 +387,11 @@ export default function PlayPage() {
   const sshPort = conn.ports?.ssh;
   const isWeb = !!conn.web_url;
 
+  // มีคำใบ้ให้ด่านนี้ และผู้เล่นเปิดการ์ดไว้ -> แสดงการ์ดคำใบ้
+  const showHintPanel = !!hintState && hintState.total > 0 && hintOpen;
+
   return (
-    <div className="max-w-[920px]">
+    <div className="min-[1250px]:ml-[min(0px,calc(50vw-674px))]">
       {/* Header */}
       <div className="mb-6">
         <div className="text-xs font-bold text-[#0B7A72] mb-0.5">
@@ -404,230 +409,186 @@ export default function PlayPage() {
         </div>
       )}
 
-      <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-lg font-bold flex items-center gap-2">
-            {isWeb ? (
-              <>
-                <Globe className="w-5 h-5 text-[#FFB020]" />
-                เว็บเป้าหมาย
-              </>
-            ) : (
-              <>
-                <TerminalSquare className="w-5 h-5 text-[#FFB020]" />
-                Terminal (เข้าในฐานะผู้ใช้ player — คลิกในกรอบแล้วพิมพ์ได้เลย)
-              </>
-            )}
-          </h2>
+      {/* กล่องแล็บกว้างคงที่ 920px (ไม่หดตอนเปิดคำใบ้) — จอ >= 1250px การ์ดแขวนข้างขวา, จอแคบกว่านั้นการ์ดอยู่ใต้กล่องแล็บ */}
+      <div className="relative">
+        <div className="w-full max-w-[920px]">
+          <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                {isWeb ? (
+                  <>
+                    <Globe className="w-5 h-5 text-[#FFB020]" />
+                    เว็บเป้าหมาย
+                  </>
+                ) : (
+                  <>
+                    <TerminalSquare className="w-5 h-5 text-[#FFB020]" />
+                    Terminal (เข้าในฐานะผู้ใช้ player —
+                    คลิกในกรอบแล้วพิมพ์ได้เลย)
+                  </>
+                )}
+              </h2>
 
-          <div className="flex items-center gap-3">
-            {isWeb && conn.web_url && (
-              <a
-                href={conn.web_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020]"
-              >
-                <Globe className="w-3.5 h-3.5" />
-                เปิดแท็บใหม่
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setShowTerm(true);
-                setTermKey((k) => k + 1);
-              }}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020] cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              โหลดใหม่
-            </button>
-
-            {/* ไอคอนคำใบ้ — กดแล้วเด้งกล่องออกมา (โชว์เฉพาะคำใบ้ล่าสุด) */}
-            {hintState && hintState.total > 0 && (
-              <div className="relative">
+              <div className="flex items-center gap-3">
+                {isWeb && conn.web_url && (
+                  <a
+                    href={conn.web_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020]"
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    เปิดแท็บใหม่
+                  </a>
+                )}
                 <button
                   type="button"
-                  onClick={() => setHintOpen((o) => !o)}
-                  title="ขอคำใบ้"
-                  className={`inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${
-                    hintOpen
-                      ? "text-[#FFB020]"
-                      : "text-[#F2F4F1]/80 hover:text-[#FFB020]"
-                  }`}
+                  onClick={() => {
+                    setShowTerm(true);
+                    setTermKey((k) => k + 1);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/80 hover:text-[#FFB020] cursor-pointer"
                 >
-                  <Lightbulb className="w-4 h-4" />
-                  คำใบ้
-                  {hintState.used > 0 && (
-                    <span className="text-[#FFB020]">
-                      {hintState.used}/{hintState.total}
-                    </span>
-                  )}
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  โหลดใหม่
                 </button>
 
-                {hintOpen && (
-                  <div className="absolute right-0 top-full mt-2 w-80 bg-[#1C1A16] border border-[#FFB020]/30 rounded-xl p-4 z-30 shadow-2xl text-left">
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <div className="text-sm font-bold text-[#FFB020] flex items-center gap-1.5">
-                        <Lightbulb className="w-4 h-4" />
-                        คำใบ้ {hintState.used}/{hintState.total}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setHintOpen(false)}
-                        className="text-[#F2F4F1]/50 hover:text-[#F2F4F1] cursor-pointer"
-                        title="ปิด"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* กล่องข้อความคำใบ้ (โชว์เฉพาะอันล่าสุด) */}
-                    {currentHint ? (
-                      <div className="bg-[#31302E] rounded-lg px-3.5 py-3 text-sm font-bold text-[#F2F4F1] leading-relaxed min-h-[64px]">
-                        {currentHint}
-                      </div>
-                    ) : (
-                      <div className="text-xs font-bold text-[#F2F4F1]/50 py-3">
-                        กดปุ่มด้านล่างเพื่อขอคำใบ้ขั้นแรก (เสีย 10 แต้ม)
-                      </div>
+                {/* ปุ่มคำใบ้ — สลับเปิด/ปิดการ์ดคำใบ้ */}
+                {hintState && hintState.total > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setHintOpen((o) => !o)}
+                    title="คำใบ้"
+                    aria-pressed={hintOpen}
+                    className={`inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer transition-colors ${
+                      hintOpen
+                        ? "text-[#FFB020]"
+                        : "text-[#F2F4F1]/80 hover:text-[#FFB020]"
+                    }`}
+                  >
+                    <Lightbulb className="w-4 h-4" />
+                    คำใบ้
+                    {hintState.used > 0 && (
+                      <span className="text-[#FFB020]">
+                        {hintState.used}/{hintState.total}
+                      </span>
                     )}
-
-                    {hintErr && (
-                      <div className="text-xs font-bold text-[#FFB020] mt-2">
-                        {hintErr}
-                      </div>
-                    )}
-
-                    {/* ปุ่มขอคำใบ้ถัดไป / ครบแล้ว */}
-                    <div className="mt-3">
-                      {hintState.used < hintState.total ? (
-                        <button
-                          type="button"
-                          onClick={requestHint}
-                          disabled={hintBusy}
-                          className="w-full inline-flex items-center justify-center gap-2 bg-[#31302E] hover:bg-[#FFB020] hover:text-[#1C1A16] text-[#F2F4F1] font-bold text-xs py-2.5 px-4 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-                        >
-                          {hintBusy ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Lightbulb className="w-4 h-4" />
-                          )}
-                          {hintState.used === 0
-                            ? `ขอคำใบ้ (−${hintState.cost} แต้ม)`
-                            : `ขอคำใบ้ถัดไป (เหลือ ${
-                                hintState.total - hintState.used
-                              }) −${hintState.cost} แต้ม`}
-                        </button>
-                      ) : (
-                        <div className="text-center text-xs font-bold text-[#F2F4F1]/50 py-1.5">
-                          ขอคำใบ้ครบทุกขั้นแล้ว (−{hintState.used * hintState.cost}{" "}
-                          แต้ม)
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  </button>
                 )}
+              </div>
+            </div>
+
+            {showTerm ? (
+              <iframe
+                key={termKey}
+                src={isWeb ? conn.web_url! : conn.term_url!}
+                title={isWeb ? "Target Web" : "Lab Terminal"}
+                className={`w-full rounded-xl border border-[#1C1A16] ${
+                  isWeb ? "h-[560px] bg-white" : "h-[440px] bg-black"
+                }`}
+              />
+            ) : (
+              <div
+                className={`w-full rounded-xl border border-[#1C1A16] bg-black flex flex-col items-center justify-center gap-2 text-[#F2F4F1]/70 ${
+                  isWeb ? "h-[560px]" : "h-[440px]"
+                }`}
+              >
+                <Loader2 className="w-6 h-6 animate-spin text-[#0B7A72]" />
+                <span className="text-sm font-bold">
+                  {isWeb
+                    ? "กำลังเตรียมเว็บเป้าหมาย..."
+                    : "กำลังเตรียม Terminal..."}
+                </span>
+              </div>
+            )}
+
+            {!isWeb && sshPort && (
+              <div className="bg-[#1C1A16] rounded-xl p-4 font-mono text-sm mt-4">
+                <div className="flex items-center gap-2 text-[#FFB020] font-bold mb-2 font-sans">
+                  <TerminalSquare className="w-4 h-4" />
+                  หรือเข้าผ่าน SSH ในเครื่องตัวเอง
+                </div>
+                <div className="text-[#F2F4F1] select-all break-all">
+                  ssh {conn.ssh_user}@{conn.host} -p {sshPort}
+                </div>
+                <div className="mt-2 text-[#F2F4F1]/70">
+                  รหัสผ่าน:{" "}
+                  <span className="text-[#F2F4F1] select-all">
+                    {conn.ssh_password}
+                  </span>
+                </div>
               </div>
             )}
           </div>
-        </div>
 
-        {showTerm ? (
-          <iframe
-            key={termKey}
-            src={isWeb ? conn.web_url! : conn.term_url!}
-            title={isWeb ? "Target Web" : "Lab Terminal"}
-            className={`w-full rounded-xl border border-[#1C1A16] ${
-              isWeb ? "h-[560px] bg-white" : "h-[440px] bg-black"
-            }`}
-          />
-        ) : (
-          <div
-            className={`w-full rounded-xl border border-[#1C1A16] bg-black flex flex-col items-center justify-center gap-2 text-[#F2F4F1]/70 ${
-              isWeb ? "h-[560px]" : "h-[440px]"
-            }`}
-          >
-            <Loader2 className="w-6 h-6 animate-spin text-[#0B7A72]" />
-            <span className="text-sm font-bold">
-              {isWeb ? "กำลังเตรียมเว็บเป้าหมาย..." : "กำลังเตรียม Terminal..."}
-            </span>
-          </div>
-        )}
-
-        {!isWeb && sshPort && (
-          <div className="bg-[#1C1A16] rounded-xl p-4 font-mono text-sm mt-4">
-            <div className="flex items-center gap-2 text-[#FFB020] font-bold mb-2 font-sans">
-              <TerminalSquare className="w-4 h-4" />
-              หรือเข้าผ่าน SSH ในเครื่องตัวเอง
-            </div>
-            <div className="text-[#F2F4F1] select-all break-all">
-              ssh {conn.ssh_user}@{conn.host} -p {sshPort}
-            </div>
-            <div className="mt-2 text-[#F2F4F1]/70">
-              รหัสผ่าน:{" "}
-              <span className="text-[#F2F4F1] select-all">
-                {conn.ssh_password}
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ส่ง flag */}
-      <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
-        <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-          <Flag className="w-5 h-5 text-[#FFB020]" />
-          ส่ง Flag
-        </h2>
-
-        <form onSubmit={handleSubmitFlag} className="flex flex-col gap-3">
-          <input
-            type="text"
-            value={flag}
-            onChange={(e) => setFlag(e.target.value)}
-            placeholder="FLAG{...}"
-            disabled={solved}
-            className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/50 rounded-md px-4 py-3 text-sm font-mono font-bold outline-none focus:ring-2 focus:ring-[#0B7A72] disabled:opacity-60"
-          />
-
-          {result && (
-            <div
-              className={`flex items-center gap-2 text-sm font-bold ${
-                result.ok ? "text-[#4ADE80]" : "text-[#FFB020]"
-              }`}
-            >
-              {result.ok ? (
-                <Check className="w-5 h-5" />
-              ) : (
-                <X className="w-5 h-5" />
-              )}
-              {result.msg}
-            </div>
+          {/* การ์ดคำใบ้: จอแคบ = อยู่ใต้กล่องแล็บ / จอ >= 1250px = แขวนข้างขวาของกล่องแล็บ (ไม่ดันและไม่ทับกล่องแล็บ) */}
+          {showHintPanel && hintState && (
+            <aside className="mb-6 w-full min-[1250px]:absolute min-[1250px]:left-[calc(920px+1.5rem)] min-[1250px]:top-0 min-[1250px]:mb-0 min-[1250px]:w-[240px]">
+              <HintPanel
+                state={hintState}
+                busy={hintBusy}
+                error={hintErr}
+                onRequest={requestHint}
+                onClose={() => setHintOpen(false)}
+              />
+            </aside>
           )}
 
-          <div className="flex items-center gap-3 mt-1">
-            <button
-              type="submit"
-              disabled={submitting || solved || !flag.trim()}
-              className="inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              <Flag className="w-4 h-4" />
-              {submitting ? "กำลังตรวจ..." : "ส่ง Flag"}
-            </button>
+          {/* ส่ง flag */}
+          <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
+            <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
+              <Flag className="w-5 h-5 text-[#FFB020]" />
+              ส่ง Flag
+            </h2>
 
-            <button
-              type="button"
-              onClick={handleStop}
-              disabled={stopping}
-              className="inline-flex items-center justify-center gap-2 bg-[#842E2E] hover:bg-[#842E2E]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-            >
-              <Power className="w-4 h-4" />
-              {stopping ? "กำลังจบ..." : "จบ Lab"}
-            </button>
+            <form onSubmit={handleSubmitFlag} className="flex flex-col gap-3">
+              <input
+                type="text"
+                value={flag}
+                onChange={(e) => setFlag(e.target.value)}
+                placeholder="FLAG{...}"
+                disabled={solved}
+                className="w-full bg-[#BEBEBE] text-[#1C1A16] placeholder:text-[#31302E]/50 rounded-md px-4 py-3 text-sm font-mono font-bold outline-none focus:ring-2 focus:ring-[#0B7A72] disabled:opacity-60"
+              />
+
+              {result && (
+                <div
+                  className={`flex items-center gap-2 text-sm font-bold ${
+                    result.ok ? "text-[#4ADE80]" : "text-[#FFB020]"
+                  }`}
+                >
+                  {result.ok ? (
+                    <Check className="w-5 h-5" />
+                  ) : (
+                    <X className="w-5 h-5" />
+                  )}
+                  {result.msg}
+                </div>
+              )}
+
+              <div className="flex items-center gap-3 mt-1">
+                <button
+                  type="submit"
+                  disabled={submitting || solved || !flag.trim()}
+                  className="inline-flex items-center justify-center gap-2 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  <Flag className="w-4 h-4" />
+                  {submitting ? "กำลังตรวจ..." : "ส่ง Flag"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleStop}
+                  disabled={stopping}
+                  className="inline-flex items-center justify-center gap-2 bg-[#842E2E] hover:bg-[#842E2E]/90 text-[#F2F4F1] font-bold text-sm py-2.5 px-6 rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Power className="w-4 h-4" />
+                  {stopping ? "กำลังจบ..." : "จบ Lab"}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
