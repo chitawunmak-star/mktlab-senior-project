@@ -9,7 +9,7 @@ app.py — Platform Backend (Flask)
 """
 
 import os
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 
 import auth
 import dashboard
@@ -93,6 +93,20 @@ def route_challenges():
     return jsonify({"challenges": catalog.all_challenges()}), 200
 
 
+@app.route("/challenges/<cid>/cover", methods=["GET"])
+def route_challenge_cover(cid):
+    """รูปปกการ์ดด่าน (public — ใช้ใน <img> ซึ่งแนบ token ไม่ได้)
+    URL มี ?v=<เวอร์ชัน> เปลี่ยนทุกครั้งที่เปลี่ยนรูป จึงให้เบราว์เซอร์ cache ได้นาน"""
+    found = catalog.get_cover(cid)
+    if not found:
+        return jsonify({"error": "ด่านนี้ไม่มีรูปปก"}), 404
+    data, mimetype = found
+    resp = Response(data, mimetype=mimetype)
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
 # ----- Lessons (Learning Path) -----
 @app.route("/lessons", methods=["GET"])
 def route_lessons():
@@ -136,6 +150,13 @@ def route_admin_create_challenge():
 @auth.require_admin
 def route_admin_update_challenge(cid):
     return challenges_admin.update(cid)
+
+
+@app.route("/admin/challenges/<cid>/cover", methods=["PUT"])
+@auth.require_admin
+def route_admin_set_cover(cid):
+    """ตั้ง/ลบรูปปกการ์ดด่าน (เก็บใน DB -> ผู้เล่นทุกคนเห็นรูปเดียวกัน)"""
+    return challenges_admin.set_cover(cid)
 
 
 @app.route("/admin/challenges/<cid>", methods=["DELETE"])

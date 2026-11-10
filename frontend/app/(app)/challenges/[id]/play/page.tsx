@@ -31,6 +31,7 @@ import {
   type HintState,
 } from "@/lib/api";
 import HintPanel from "@/components/HintPanel";
+import MissionCard from "@/components/MissionCard";
 
 export default function PlayPage() {
   const params = useParams();
@@ -412,6 +413,9 @@ export default function PlayPage() {
       {/* กล่องแล็บกว้างคงที่ 920px (ไม่หดตอนเปิดคำใบ้) — จอ >= 1250px การ์ดแขวนข้างขวา, จอแคบกว่านั้นการ์ดอยู่ใต้กล่องแล็บ */}
       <div className="relative">
         <div className="w-full max-w-[920px]">
+          {/* การ์ด "วิธีเล่นด่านนี้" — เป้าหมาย / เริ่มจาก / flag อยู่ที่ / เครื่องมือ */}
+          <MissionCard challengeId={challengeId} />
+
           <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-lg font-bold flex items-center gap-2">

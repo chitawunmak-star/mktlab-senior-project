@@ -144,8 +144,9 @@ CREATE TABLE IF NOT EXISTS challenges (
     description   TEXT,
     available     BOOLEAN NOT NULL DEFAULT FALSE, -- เปิดให้เล่นจริงไหม
     sort_order    INT NOT NULL DEFAULT 0,
-    image_url     VARCHAR(512) NOT NULL DEFAULT '', -- รูปปกการ์ด (URL/path เช่น /SVG-MKTT1/img01.svg)
+    image_url     MEDIUMTEXT NULL,                  -- รูปปกการ์ด (data URL base64 ที่ระบบย่อแล้ว) เสิร์ฟผ่าน GET /challenges/<id>/cover
     hints         TEXT,                             -- คำใบ้ 1 บรรทัด/ขั้น (สูงสุด 3) — ขอแล้วลดแต้ม
+    mission       TEXT NULL,                        -- การ์ด "วิธีเล่นด่านนี้" JSON {goal,start,flag,tools}
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 

@@ -29,7 +29,7 @@ services:
       # เปิด port ออกมา host เพื่อให้ backend (ที่รันนอก docker ตอน dev) เชื่อมต่อได้
       # *** ตอนขึ้น server จริง: ลบบรรทัดนี้ออก แล้วให้ backend อยู่ใน network เดียวกัน
       #     แทน เพื่อไม่ให้ MySQL โผล่ออกเน็ตสาธารณะ (ดูหมายเหตุใน README) ***
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       # 1) named volume เก็บข้อมูลถาวร — รีสตาร์ท container ข้อมูลไม่หาย
       - mysql_data:/var/lib/mysql
@@ -53,7 +53,7 @@ services:
       PMA_HOST: mysql        # ชี้ไปที่ service mysql ด้านบน
       PMA_PORT: 3306
     ports:
-      - "8080:80"            # เปิด http://localhost:8080
+      - "127.0.0.1:8080:80"            # เปิด http://localhost:8080
     depends_on:
       mysql:
         condition: service_healthy

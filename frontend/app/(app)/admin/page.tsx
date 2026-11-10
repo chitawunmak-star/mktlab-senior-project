@@ -39,10 +39,14 @@ import {
   type LessonInput,
   type AdminChallenge,
   type ChallengeInput,
+  apiAdminSetCover,
+  challengeCoverUrl,
+  EMPTY_MISSION,
+  type Mission,
 } from "@/lib/api";
 import {
   fileToCardImage,
-  getCustomCardImage,
+  getCustomCardImages,
   resolveChallengeImage,
   setCustomCardImage,
 } from "@/lib/cardImages";
@@ -454,7 +458,9 @@ function LessonsManager() {
 
 type ChallengeFormState = ChallengeInput & {
   isNew: boolean;
-  cardImage: string;
+  cardImage: string; // รูปใหม่ที่เพิ่งเลือก (data URL) — ว่าง = ไม่ได้เลือกรูปใหม่
+  coverVersion: string; // รูปที่มีอยู่แล้วบนเซิร์ฟเวอร์ (ว่าง = ไม่มี)
+  coverChanged: boolean; // ผู้ใช้เปลี่ยน/ลบรูปไหม (true = ต้องส่งไปบันทึก)
 };
 
 function ChallengesManager() {
@@ -462,6 +468,7 @@ function ChallengesManager() {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<ChallengeFormState | null>(null);
   const [saving, setSaving] = useState(false);
+  const [migrating, setMigrating] = useState(false); // กำลังย้ายรูปเก่าขึ้นเซิร์ฟเวอร์
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
 
@@ -488,7 +495,10 @@ function ChallengesManager() {
       available: c.available,
       sort_order: c.sort_order ?? 0,
       hints: c.hints ?? "",
-      cardImage: getCustomCardImage(c.id),
+      mission: { ...EMPTY_MISSION, ...(c.mission ?? {}) },
+      cardImage: "",
+      coverVersion: c.cover_version ?? "",
+      coverChanged: false,
     });
     setMsg("");
     setErr("");
@@ -501,12 +511,18 @@ function ChallengesManager() {
     setForm((f) => (f ? { ...f, [key]: value } : f));
   }
 
+  // แก้ทีละช่องของการ์ด "วิธีเล่นด่านนี้"
+  function setMission(key: keyof Mission, value: string) {
+    setForm((f) => (f ? { ...f, mission: { ...f.mission, [key]: value } } : f));
+  }
+
   async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ""; // ให้เลือกไฟล์เดิมซ้ำได้
     if (!file) return;
     try {
-      set("cardImage", await fileToCardImage(file));
+      const dataUrl = await fileToCardImage(file);
+      setForm((f) => (f ? { ...f, cardImage: dataUrl, coverChanged: true } : f));
       setErr("");
     } catch (error) {
       setErr(error instanceof Error ? error.message : "อัปโหลดรูปไม่สำเร็จ");
@@ -518,17 +534,29 @@ function ChallengesManager() {
     setSaving(true);
     setErr("");
     setMsg("");
-    const { isNew, cardImage, ...input } = form;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { isNew, cardImage, coverVersion, coverChanged, ...input } = form;
     try {
       if (isNew) await apiAdminCreateChallenge(input);
       else await apiAdminUpdateChallenge(input.id, input);
 
-      // บันทึกรูปปกการ์ดผูกกับ id ด่าน (ว่าง = ใช้รูปเริ่มต้น)
-      const imageSaved = setCustomCardImage(input.id, cardImage);
+      // บันทึกรูปปกขึ้นเซิร์ฟเวอร์ (เฉพาะตอนเปลี่ยน/ลบรูป) -> ผู้เล่นทุกคนเห็นรูปเดียวกัน
+      if (coverChanged) {
+        try {
+          await apiAdminSetCover(input.id, cardImage);
+        } catch (e) {
+          setForm(null);
+          setErr(
+            "บันทึกด่านแล้ว แต่บันทึกรูปไม่สำเร็จ — " +
+              (e instanceof Error ? e.message : "ลองเลือกรูปที่เล็กลง"),
+          );
+          load();
+          return;
+        }
+      }
 
       setForm(null);
-      if (imageSaved) setMsg("บันทึกด่านและรูปปกการ์ดแล้ว ✓");
-      else setErr("บันทึกด่านแล้ว แต่เก็บรูปไม่สำเร็จ — ลองเลือกรูปที่เล็กลง");
+      setMsg(coverChanged ? "บันทึกด่านและรูปปกการ์ดแล้ว ✓" : "บันทึกด่านแล้ว ✓");
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
@@ -540,13 +568,48 @@ function ChallengesManager() {
   async function remove(c: AdminChallenge) {
     if (!confirm(`ลบด่าน "${c.title}" ?`)) return;
     try {
-      await apiAdminDeleteChallenge(c.id);
-      setCustomCardImage(c.id, "");
+      await apiAdminDeleteChallenge(c.id); // รูปปกใน DB ถูกลบไปพร้อมแถวของด่าน
       setMsg("ลบแล้ว ✓");
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "ลบไม่สำเร็จ");
     }
+  }
+
+  // มีรูปปกอยู่ไหม (รูปใหม่ที่เพิ่งเลือก หรือรูปเดิมบนเซิร์ฟเวอร์ที่ยังไม่ได้ลบ)
+  const hasCover =
+    !!form && (!!form.cardImage || (!form.coverChanged && !!form.coverVersion));
+
+  // รูปเก่าที่เคยเก็บใน localStorage ของเบราว์เซอร์นี้ (ก่อนย้ายมาเก็บใน DB)
+  // เฉพาะด่านที่ยังไม่มีรูปบนเซิร์ฟเวอร์ -> ให้กดย้ายขึ้นเซิร์ฟเวอร์ได้ครั้งเดียว
+  const legacyCovers = Object.entries(getCustomCardImages()).filter(
+    ([id, url]) =>
+      /^data:image\/(jpeg|png|webp);base64,/.test(url) &&
+      items.some((c) => c.id === id && !c.cover_version),
+  );
+
+  async function migrateLegacyCovers() {
+    setMigrating(true);
+    setErr("");
+    setMsg("");
+    let ok = 0;
+    for (const [id, url] of legacyCovers) {
+      try {
+        await apiAdminSetCover(id, url);
+        setCustomCardImage(id, ""); // ย้ายแล้ว ลบสำเนาในเบราว์เซอร์
+        ok++;
+      } catch {
+        /* ข้ามรูปที่อัปไม่ผ่าน */
+      }
+    }
+    setMigrating(false);
+    if (ok === legacyCovers.length)
+      setMsg(`ย้ายรูปปก ${ok} รูปขึ้นเซิร์ฟเวอร์แล้ว ✓`);
+    else
+      setErr(
+        `ย้ายได้ ${ok}/${legacyCovers.length} รูป — ที่เหลือลองอัปโหลดใหม่ในหน้าแก้ไขด่าน`,
+      );
+    load();
   }
 
   const warnNoCode =
@@ -567,6 +630,27 @@ function ChallengesManager() {
       )}
       {err && (
         <div className="mb-4 text-sm font-bold text-[#842E2E]">{err}</div>
+      )}
+
+      {/* พบรูปปกเก่าที่อยู่แค่ในเบราว์เซอร์นี้ -> ปุ่มย้ายขึ้นเซิร์ฟเวอร์ให้ทุกคนเห็น */}
+      {!form && legacyCovers.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A9761A]/40 bg-[#FFB020]/10 px-4 py-3">
+          <div className="text-sm text-[#31302E]">
+            <span className="font-bold">
+              พบรูปปกการ์ด {legacyCovers.length} รูปที่เคยตั้งไว้ในเบราว์เซอร์นี้
+            </span>{" "}
+            — ตอนนี้มีแค่คุณที่เห็น กดย้ายขึ้นเซิร์ฟเวอร์เพื่อให้ผู้เล่นทุกคนเห็น
+          </div>
+          <button
+            type="button"
+            onClick={migrateLegacyCovers}
+            disabled={migrating}
+            className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#0B7A72] hover:bg-[#0B7A72]/85 disabled:opacity-60 px-3.5 py-2 rounded-lg cursor-pointer"
+          >
+            <ImageIcon className="w-4 h-4" />
+            {migrating ? "กำลังย้าย..." : "ย้ายรูปขึ้นเซิร์ฟเวอร์"}
+          </button>
+        </div>
       )}
 
       {form ? (
@@ -634,7 +718,7 @@ function ChallengesManager() {
                 <div className="flex flex-wrap gap-2.5">
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#31302E] hover:bg-[#0B7A72] px-3.5 py-2 rounded-lg cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#FFB020]">
                     <ImageIcon className="w-4 h-4" />
-                    {form.cardImage
+                    {hasCover
                       ? "เปลี่ยนรูปจากเครื่อง"
                       : "เลือกรูปจากเครื่อง"}
                     <input
@@ -645,10 +729,14 @@ function ChallengesManager() {
                     />
                   </label>
 
-                  {form.cardImage && (
+                  {hasCover && (
                     <button
                       type="button"
-                      onClick={() => set("cardImage", "")}
+                      onClick={() =>
+                        setForm((f) =>
+                          f ? { ...f, cardImage: "", coverChanged: true } : f,
+                        )
+                      }
                       className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#842E2E] hover:bg-[#842E2E]/80 px-3.5 py-2 rounded-lg cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -657,7 +745,8 @@ function ChallengesManager() {
                   )}
                 </div>
                 <p className="text-[11px] text-[#F2F4F1]/60">
-                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ
+                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ · เก็บบนเซิร์ฟเวอร์
+                  ผู้เล่นทุกคนเห็นรูปเดียวกัน (มีผลหลังกด &quot;บันทึก&quot;)
                 </p>
               </div>
 
@@ -666,10 +755,12 @@ function ChallengesManager() {
                 <img
                   src={
                     form.cardImage ||
-                    resolveChallengeImage({
-                      id: form.id,
-                      category: form.category,
-                    })
+                    (!form.coverChanged && form.coverVersion
+                      ? challengeCoverUrl(form.id, form.coverVersion)
+                      : resolveChallengeImage({
+                          id: form.id,
+                          category: form.category,
+                        }))
                   }
                   alt="ตัวอย่างรูปปกการ์ด"
                   className="w-full h-full object-cover"
@@ -698,6 +789,35 @@ function ChallengesManager() {
               }
             />
           </Field>
+
+          {/* การ์ด "วิธีเล่นด่านนี้" บนหน้า lab */}
+          <div className="mt-2 mb-1 rounded-xl border border-[#FFB020]/30 bg-[#1C1A16]/40 p-4">
+            <div className="text-sm font-bold text-[#FFB020]">
+              วิธีเล่นด่านนี้ (การ์ดบนหน้า lab)
+            </div>
+            <p className="text-[11px] text-[#F2F4F1]/60 mb-3">
+              บอกว่าต้องทำอะไร เริ่มตรงไหน จบเมื่อไหร่ — แต่ไม่บอกวิธีเจาะ (นั่นคือหน้าที่ของคำใบ้)
+              · ว่างทุกช่อง = การ์ดจะแสดงคำอธิบายสั้นๆ แทน
+            </p>
+            {(
+              [
+                ["goal", "🎯 เป้าหมาย", "เข้าสู่ระบบในชื่อ admin โดยไม่รู้รหัสผ่าน"],
+                ["start", "🧭 เริ่มจาก", "ฟอร์ม Login — ลองกรอกค่าแปลกๆ แล้วสังเกตผล"],
+                ["flag", "🚩 Flag อยู่ที่", "ข้อความต้อนรับหลังล็อกอินสำเร็จ"],
+                ["tools", "🛠️ เครื่องมือ", "เบราว์เซอร์อย่างเดียวพอ"],
+              ] as [keyof Mission, string, string][]
+            ).map(([key, label, ph]) => (
+              <Field key={key} label={label}>
+                <input
+                  className={inputCls}
+                  value={form.mission[key]}
+                  maxLength={500}
+                  onChange={(e) => setMission(key, e.target.value)}
+                  placeholder={ph}
+                />
+              </Field>
+            ))}
+          </div>
 
           <label className="flex items-center gap-2.5 mt-2 cursor-pointer select-none">
             <input

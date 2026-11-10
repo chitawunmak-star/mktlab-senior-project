@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { apiChallenges, type ChallengeMeta } from "@/lib/api";
 import ChallengeCard, { CATEGORY_CONFIG } from "@/components/ChallengeCard";
@@ -10,7 +10,6 @@ const CATEGORY_LIST = ["SQL Injection", "XSS", "CSRF", "IDOR", "OS / Linux"];
 
 export default function ChallengesPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
 
   const [challenges, setChallenges] = useState<ChallengeMeta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,11 +23,12 @@ export default function ChallengesPage() {
 
   // รองรับกรณีส่ง query ?category=... มาจากลิงก์อื่น
   useEffect(() => {
-    const catParam = searchParams.get("category");
+    // อ่าน ?category= จาก URL ฝั่ง client (ไม่ใช้ useSearchParams เพราะทำให้ build production ล้ม)
+    const catParam = new URLSearchParams(window.location.search).get("category");
     if (catParam && CATEGORY_LIST.includes(catParam)) {
       setSelectedCategory(catParam);
     }
-  }, [searchParams]);
+  }, []);
 
   // ปิด Dropdown เมื่อคลิกนอกกล่อง
   useEffect(() => {

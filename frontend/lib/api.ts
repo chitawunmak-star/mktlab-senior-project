@@ -175,6 +175,7 @@ export type DashboardData = {
     title: string;
     description: string;
     category: string;
+    cover_version?: string;
     solved_at: string | null;
   }[];
   saved_challenges: unknown[];
@@ -187,7 +188,24 @@ export type ChallengeMeta = {
   difficulty: number;
   description: string;
   available: boolean;
+  cover_version?: string; // เวอร์ชันรูปปกที่ admin อัปโหลด (ว่าง = ใช้รูปเริ่มต้น)
+  mission?: Mission | null; // การ์ด "วิธีเล่นด่านนี้" (null = ยังไม่ได้เขียน)
 };
+
+/** การ์ด "วิธีเล่นด่านนี้" บนหน้า lab — บอกว่าต้องทำอะไร (ไม่บอกว่าทำยังไง = หน้าที่ของคำใบ้) */
+export type Mission = {
+  goal: string; // เป้าหมายของด่าน
+  start: string; // ควรเริ่มดูตรงไหน
+  flag: string; // flag อยู่ที่ไหน / ได้มาตอนไหน
+  tools: string; // ใช้เครื่องมืออะไร
+};
+
+export const EMPTY_MISSION: Mission = { goal: "", start: "", flag: "", tools: "" };
+
+/** URL รูปปกการ์ดที่เก็บบนเซิร์ฟเวอร์ (ทุกคนเห็นรูปเดียวกัน) — ?v= ทำให้เปลี่ยนรูปแล้วเห็นทันที */
+export function challengeCoverUrl(id: string, version: string): string {
+  return `${API_URL}/challenges/${encodeURIComponent(id)}/cover?v=${encodeURIComponent(version)}`;
+}
 
 // ข้อมูลเชื่อมต่อ lab ที่ backend ส่งกลับตอนกด "เริ่มเล่น"
 export type LabConnection = {
@@ -508,6 +526,7 @@ export type ChallengeInput = {
   available: boolean;
   sort_order: number;
   hints: string; // คำใบ้ 1 บรรทัด/ขั้น (สูงสุด 3)
+  mission: Mission; // การ์ด "วิธีเล่นด่านนี้" (ว่างทุกช่อง = ไม่มีการ์ด ใช้คำอธิบายด่านแทน)
 };
 
 /** GET /admin/challenges — คลังด่านทั้งหมด (ต้องเป็น admin) */
@@ -539,6 +558,18 @@ export async function apiAdminUpdateChallenge(
     method: "PUT",
     auth: true,
     body: input,
+  });
+}
+
+/** PUT /admin/challenges/:id/cover — ตั้งรูปปกการ์ด (data URL) หรือส่ง "" เพื่อลบ (ต้องเป็น admin) */
+export async function apiAdminSetCover(
+  id: string,
+  imageUrl: string
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>(`/admin/challenges/${id}/cover`, {
+    method: "PUT",
+    auth: true,
+    body: { image_url: imageUrl },
   });
 }
 

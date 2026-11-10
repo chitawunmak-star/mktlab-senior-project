@@ -102,6 +102,7 @@ def get_dashboard():
                 "title": meta["title"],
                 "description": meta["description"],
                 "category": meta["category"],
+                "cover_version": meta.get("cover_version", ""),
                 "solved_at": s["solved_at"].isoformat() if s.get("solved_at") else None,
             })
 

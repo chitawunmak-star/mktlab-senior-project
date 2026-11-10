@@ -5,6 +5,7 @@ challenges_admin.py — จัดการคลังด่าน (admin เท
   - create()         : admin — เพิ่มด่านใหม่
   - update(cid)      : admin — แก้ด่าน
   - delete(cid)      : admin — ลบด่าน
+  - set_cover(cid)   : admin — ตั้ง/ลบรูปปกการ์ด (เก็บใน DB ทุกคนเห็นเหมือนกัน)
 
 id ของด่านต้องตรงกับชื่อโฟลเดอร์ challenges/<id> และ whitelist ใน lab-manager
 จึงจะเล่นได้จริง (ดู catalog.BUILTIN_PLAYABLE)
@@ -40,6 +41,9 @@ def _parse_body() -> dict:
         "available": bool(data.get("available")),
         "sort_order": sort_order,
         "hints": data.get("hints") or "",           # คำใบ้ 1 บรรทัด/ขั้น
+        # การ์ด "วิธีเล่นด่านนี้" {goal,start,flag,tools} -> JSON (ไม่ส่งมา = ไม่แตะของเดิม)
+        "has_mission": "mission" in data,
+        "mission": catalog.normalize_mission(data.get("mission")),
     }
 
 
@@ -79,6 +83,8 @@ def create():
         (v["id"], v["title"], v["category"], v["difficulty"], v["description"],
          v["available"], v["sort_order"], v["hints"]),
     )
+    if v["has_mission"]:
+        db.execute("UPDATE challenges SET mission = %s WHERE id = %s", (v["mission"], v["id"]))
     return jsonify({"message": "เพิ่มด่านแล้ว", "id": v["id"]}), 201
 
 
@@ -96,6 +102,8 @@ def update(cid):
         (v["title"], v["category"], v["difficulty"], v["description"],
          v["available"], v["sort_order"], v["hints"], cid),
     )
+    if v["has_mission"]:
+        db.execute("UPDATE challenges SET mission = %s WHERE id = %s", (v["mission"], cid))
     return jsonify({"message": "บันทึกด่านแล้ว"}), 200
 
 
@@ -103,3 +111,16 @@ def delete(cid):
     """DELETE /admin/challenges/<id> (admin) — ลบด่านออกจากคลัง"""
     db.execute("DELETE FROM challenges WHERE id = %s", (cid,))
     return jsonify({"message": "ลบด่านแล้ว"}), 200
+
+
+def set_cover(cid):
+    """PUT /admin/challenges/<id>/cover (admin) — body {"image_url": "data:image/jpeg;base64,..."}
+    ส่ง image_url ว่าง = ลบรูป (กลับไปใช้รูปเริ่มต้น)"""
+    if not db.query_one("SELECT id FROM challenges WHERE id = %s", (cid,)):
+        return jsonify({"error": "ไม่พบด่านนี้"}), 404
+    data = request.get_json(silent=True) or {}
+    value = (data.get("image_url") or "").strip()
+    if value and not catalog.is_valid_cover(value):
+        return jsonify({"error": "รูปไม่ถูกต้อง (รับเฉพาะ PNG/JPG/WebP ที่ระบบย่อแล้ว และไม่เกิน ~1.5 MB)"}), 400
+    db.execute("UPDATE challenges SET image_url = %s WHERE id = %s", (value or None, cid))
+    return jsonify({"message": "บันทึกรูปปกแล้ว" if value else "ลบรูปปกแล้ว"}), 200

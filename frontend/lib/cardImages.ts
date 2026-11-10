@@ -1,5 +1,6 @@
 // lib/cardImages.ts
 import { SVG_ASSETS } from "./assets";
+import { challengeCoverUrl } from "./api";
 
 const STORAGE_KEY = "mktlab_challenge_card_images";
 const MAX_FILE_MB = 8; // กันไฟล์ต้นฉบับใหญ่เกินก่อนเริ่มย่อ
@@ -22,6 +23,9 @@ const DEFAULT_BY_CATEGORY: Record<string, string> = {
   "OS / Linux": SVG_ASSETS.challengeStoredXss,
 };
 
+// ---- ของเดิม (legacy): รูปที่เคยเก็บใน localStorage ของเบราว์เซอร์ ----
+// ตอนนี้รูปปกเก็บใน DB แล้ว ฟังก์ชันชุดนี้เหลือไว้ให้หน้า admin
+// "ย้ายรูปเก่าขึ้นเซิร์ฟเวอร์" ได้เท่านั้น (ไม่ใช้แสดงผลการ์ดอีกแล้ว)
 // ดึงรูปที่ Admin อัปโหลดไว้ทั้งหมด { challengeId: dataUrl }
 export function getCustomCardImages(): Record<string, string> {
   if (typeof window === "undefined") return {};
@@ -107,14 +111,16 @@ export function resolveChallengeImage(challenge: {
   category: string;
   image?: string;
   image_url?: string;
+  cover_version?: string;
 }): string {
   // 1. ถ้า Backend ส่ง image / image_url มา ใช้ค่าจาก Backend ก่อน
   if (challenge.image_url) return challenge.image_url;
   if (challenge.image) return challenge.image;
 
-  // 2. รูปที่ Admin อัปโหลดไว้
-  const custom = getCustomCardImage(challenge.id);
-  if (custom) return custom;
+  // 2. รูปที่ Admin อัปโหลดไว้ (เก็บใน DB บนเซิร์ฟเวอร์ -> ทุกคนเห็นเหมือนกัน)
+  if (challenge.cover_version) {
+    return challengeCoverUrl(challenge.id, challenge.cover_version);
+  }
 
   // 3. รูปเริ่มต้นตาม id หรือหมวด
   return (
