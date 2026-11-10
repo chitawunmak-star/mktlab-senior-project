@@ -18,6 +18,9 @@ import {
   Upload,
   FileCode,
   Hammer,
+  Flag,
+  Compass,
+  Wrench,
 } from "lucide-react";
 import {
   apiLessons,
@@ -522,7 +525,9 @@ function ChallengesManager() {
     if (!file) return;
     try {
       const dataUrl = await fileToCardImage(file);
-      setForm((f) => (f ? { ...f, cardImage: dataUrl, coverChanged: true } : f));
+      setForm((f) =>
+        f ? { ...f, cardImage: dataUrl, coverChanged: true } : f,
+      );
       setErr("");
     } catch (error) {
       setErr(error instanceof Error ? error.message : "อัปโหลดรูปไม่สำเร็จ");
@@ -556,7 +561,9 @@ function ChallengesManager() {
       }
 
       setForm(null);
-      setMsg(coverChanged ? "บันทึกด่านและรูปปกการ์ดแล้ว ✓" : "บันทึกด่านแล้ว ✓");
+      setMsg(
+        coverChanged ? "บันทึกด่านและรูปปกการ์ดแล้ว ✓" : "บันทึกด่านแล้ว ✓",
+      );
       load();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
@@ -637,9 +644,11 @@ function ChallengesManager() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A9761A]/40 bg-[#FFB020]/10 px-4 py-3">
           <div className="text-sm text-[#31302E]">
             <span className="font-bold">
-              พบรูปปกการ์ด {legacyCovers.length} รูปที่เคยตั้งไว้ในเบราว์เซอร์นี้
+              พบรูปปกการ์ด {legacyCovers.length}{" "}
+              รูปที่เคยตั้งไว้ในเบราว์เซอร์นี้
             </span>{" "}
-            — ตอนนี้มีแค่คุณที่เห็น กดย้ายขึ้นเซิร์ฟเวอร์เพื่อให้ผู้เล่นทุกคนเห็น
+            — ตอนนี้มีแค่คุณที่เห็น
+            กดย้ายขึ้นเซิร์ฟเวอร์เพื่อให้ผู้เล่นทุกคนเห็น
           </div>
           <button
             type="button"
@@ -718,9 +727,7 @@ function ChallengesManager() {
                 <div className="flex flex-wrap gap-2.5">
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-[#F2F4F1] bg-[#31302E] hover:bg-[#0B7A72] px-3.5 py-2 rounded-lg cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#FFB020]">
                     <ImageIcon className="w-4 h-4" />
-                    {hasCover
-                      ? "เปลี่ยนรูปจากเครื่อง"
-                      : "เลือกรูปจากเครื่อง"}
+                    {hasCover ? "เปลี่ยนรูปจากเครื่อง" : "เลือกรูปจากเครื่อง"}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
@@ -745,8 +752,9 @@ function ChallengesManager() {
                   )}
                 </div>
                 <p className="text-[11px] text-[#F2F4F1]/60">
-                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ · เก็บบนเซิร์ฟเวอร์
-                  ผู้เล่นทุกคนเห็นรูปเดียวกัน (มีผลหลังกด &quot;บันทึก&quot;)
+                  รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ ·
+                  เก็บบนเซิร์ฟเวอร์ ผู้เล่นทุกคนเห็นรูปเดียวกัน (มีผลหลังกด
+                  &quot;บันทึก&quot;)
                 </p>
               </div>
 
@@ -796,18 +804,50 @@ function ChallengesManager() {
               วิธีเล่นด่านนี้ (การ์ดบนหน้า lab)
             </div>
             <p className="text-[11px] text-[#F2F4F1]/60 mb-3">
-              บอกว่าต้องทำอะไร เริ่มตรงไหน จบเมื่อไหร่ — แต่ไม่บอกวิธีเจาะ (นั่นคือหน้าที่ของคำใบ้)
-              · ว่างทุกช่อง = การ์ดจะแสดงคำอธิบายสั้นๆ แทน
+              บอกว่าต้องทำอะไร เริ่มตรงไหน จบเมื่อไหร่ — แต่ไม่บอกวิธีเจาะ
+              (นั่นคือหน้าที่ของคำใบ้) · ว่างทุกช่อง = การ์ดจะแสดงคำอธิบายสั้นๆ
+              แทน
             </p>
             {(
               [
-                ["goal", "🎯 เป้าหมาย", "เข้าสู่ระบบในชื่อ admin โดยไม่รู้รหัสผ่าน"],
-                ["start", "🧭 เริ่มจาก", "ฟอร์ม Login — ลองกรอกค่าแปลกๆ แล้วสังเกตผล"],
-                ["flag", "🚩 Flag อยู่ที่", "ข้อความต้อนรับหลังล็อกอินสำเร็จ"],
-                ["tools", "🛠️ เครื่องมือ", "เบราว์เซอร์อย่างเดียวพอ"],
-              ] as [keyof Mission, string, string][]
-            ).map(([key, label, ph]) => (
-              <Field key={key} label={label}>
+                [
+                  "goal",
+                  <Target key="goal" className="w-3.5 h-3.5 text-[#FFB020]" />,
+                  "เป้าหมาย",
+                  "เข้าสู่ระบบในชื่อ admin โดยไม่รู้รหัสผ่าน",
+                ],
+                [
+                  "start",
+                  <Compass
+                    key="start"
+                    className="w-3.5 h-3.5 text-[#FFB020]"
+                  />,
+                  "เริ่มจาก",
+                  "ฟอร์ม Login — ลองกรอกค่าแปลกๆ แล้วสังเกตผล",
+                ],
+                [
+                  "flag",
+                  <Flag key="flag" className="w-3.5 h-3.5 text-[#FFB020]" />,
+                  "Flag อยู่ที่",
+                  "ข้อความต้อนรับหลังล็อกอินสำเร็จ",
+                ],
+                [
+                  "tools",
+                  <Wrench key="tools" className="w-3.5 h-3.5 text-[#FFB020]" />,
+                  "เครื่องมือ",
+                  "เบราว์เซอร์อย่างเดียวพอ",
+                ],
+              ] as [keyof Mission, React.ReactNode, string, string][]
+            ).map(([key, icon, label, ph]) => (
+              <Field
+                key={key}
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    {icon}
+                    {label}
+                  </span>
+                }
+              >
                 <input
                   className={inputCls}
                   value={form.mission[key]}
@@ -1160,9 +1200,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
             rows={3}
             value={hints}
             onChange={(e) => setHints(e.target.value)}
-            placeholder={
-              "คำใบ้ขั้นที่ 1\nคำใบ้ขั้นที่ 2\nคำใบ้ขั้นที่ 3"
-            }
+            placeholder={"คำใบ้ขั้นที่ 1\nคำใบ้ขั้นที่ 2\nคำใบ้ขั้นที่ 3"}
           />
         </Field>
 
@@ -1185,7 +1223,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
           </label>
         </div>
       </fieldset>
-    
+
       {/* สถานะ */}
       {err && (
         <div className="mb-3 text-sm font-bold text-[#FFB020] bg-[#842E2E]/30 rounded-lg p-3">
@@ -1259,7 +1297,7 @@ function Field({
   label,
   children,
 }: {
-  label: string;
+  label: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
