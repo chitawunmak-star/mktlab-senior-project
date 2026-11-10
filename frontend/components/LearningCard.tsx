@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FileText } from "lucide-react";
+import CoverImage from "./CoverImage";
 
 interface LearningCardProps {
   href: string;
@@ -23,7 +24,8 @@ export default function LearningCard({
       {/* รูปปก: ถ้าแอดมินยังไม่ใส่ จะเป็นพื้นเข้ม + ไอคอนเอกสาร */}
       <div className="aspect-[149/117] w-full shrink-0 overflow-hidden bg-[#1C1A16]">
         {cover ? (
-          <img src={cover} alt="" className="h-full w-full object-cover" />
+          // แสดงรูปเต็ม ไม่ครอป (รูปแนวนอน/มีตัวหนังสือจะไม่ถูกตัดขอบ)
+          <CoverImage src={cover} />
         ) : (
           <div className="flex h-full w-full items-center justify-center">
             <FileText

@@ -82,6 +82,11 @@ CHALLENGE_PROFILES = {
     "idor-files":   {"allow_privesc": False, "needs_internet": False},
     "cookie-admin":  {"allow_privesc": False, "needs_internet": False},
     "source-secret":   {"allow_privesc": False, "needs_internet": False},
+    "sqli-union":   {"allow_privesc": False, "needs_internet": False},
+    "mass-assign":   {"allow_privesc": False, "needs_internet": False},
+    # OS (sudo ตั้งค่าพลาด) — sudo ต้องยกระดับสิทธิ์ได้ จึงปิด no-new-privileges
+    "sudo-misconfig": {"allow_privesc": True,  "needs_internet": False},
+    "debug-leak":   {"allow_privesc": False, "needs_internet": False},
     # NEW_CHALLENGE_PROFILE — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
     # ค่าเริ่มต้นสำหรับ challenge ที่ยังไม่ระบุ — ปลอดภัยไว้ก่อน
     "default":      {"allow_privesc": False, "needs_internet": False},
@@ -99,6 +104,9 @@ CHALLENGE_WEB_PORT = {
     "idor-files": 5002,
     "cookie-admin": 5003,
     "source-secret": 5004,
+    "sqli-union": 5005,
+    "mass-assign": 5006,
+    "debug-leak": 5007,
     # NEW_CHALLENGE_WEB_PORT — new_challenge.py แทรกด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 }
 
@@ -221,6 +229,8 @@ class LabManager:
                 environment={
                     "CHALLENGE_FLAG": flag,
                     "SUID_CHALLENGE_PASSWORD": ssh_password,
+                    # entrypoint.sh ใช้เปิดช่องโหว่ของด่าน OS เฉพาะ container ของด่านนั้น
+                    "CHALLENGE_ID": challenge_id,
                 },
 
                 # ----- เปิด port แบบสุ่มบน host -----

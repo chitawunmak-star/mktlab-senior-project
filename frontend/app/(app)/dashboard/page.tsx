@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Clock, Play } from "lucide-react";
+import { Clock, Play, Trophy } from "lucide-react";
 import { SVG_ASSETS } from "@/lib/assets";
 import { apiDashboard, isLoggedIn, type DashboardData } from "@/lib/api";
 import { resolveChallengeImage } from "@/lib/cardImages";
@@ -111,7 +111,20 @@ export default function DashboardPage() {
         สรุปการใช้งานของคุณ
       </h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-9 max-w-[820px]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-9 max-w-[960px]">
+        {/* Card 0 — คะแนนรวม (ด่านละ 100 แต้ม หักคำใบ้ครั้งละ 10) */}
+        <div className="bg-[#0B7A72] text-[#F2F4F1] rounded-xl px-5 py-4">
+          <div className="text-xs font-bold flex items-center gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-[#FFB020]" aria-hidden="true" />
+            คะแนนรวม
+          </div>
+          <div className="text-2xl font-bold text-[#FFB020] my-1.5">
+            {stats.total_score ?? 0}
+          </div>
+          <div className="h-[2px] bg-[#F2F4F1] my-2" />
+          <div className="text-xs font-bold">ด่านละ 100 · ใช้คำใบ้ −10</div>
+        </div>
+
         {/* Card 1 — ด่านที่ผ่านทั้งหมด */}
         <div className="bg-[#31302E] text-[#F2F4F1] rounded-xl px-5 py-4">
           <div className="text-xs font-bold">ด่าน</div>

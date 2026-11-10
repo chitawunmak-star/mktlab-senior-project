@@ -6,6 +6,7 @@ challenges_admin.py — จัดการคลังด่าน (admin เท
   - update(cid)      : admin — แก้ด่าน
   - delete(cid)      : admin — ลบด่าน
   - set_cover(cid)   : admin — ตั้ง/ลบรูปปกการ์ด (เก็บใน DB ทุกคนเห็นเหมือนกัน)
+  - reorder()        : admin — จัดลำดับด่านใหม่ทั้งหมด (ลาก/กดลูกศรในหน้า admin)
 
 id ของด่านต้องตรงกับชื่อโฟลเดอร์ challenges/<id> และ whitelist ใน lab-manager
 จึงจะเล่นได้จริง (ดู catalog.BUILTIN_PLAYABLE)
@@ -77,6 +78,8 @@ def create():
     if db.query_one("SELECT id FROM challenges WHERE id = %s", (v["id"],)):
         return jsonify({"error": "id นี้มีอยู่แล้ว"}), 409
 
+    if v["sort_order"] <= 0:  # ไม่ได้ระบุลำดับ -> ต่อท้ายสุด
+        v["sort_order"] = db.next_sort_order("challenges")
     db.execute(
         "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
@@ -124,3 +127,28 @@ def set_cover(cid):
         return jsonify({"error": "รูปไม่ถูกต้อง (รับเฉพาะ PNG/JPG/WebP ที่ระบบย่อแล้ว และไม่เกิน ~1.5 MB)"}), 400
     db.execute("UPDATE challenges SET image_url = %s WHERE id = %s", (value or None, cid))
     return jsonify({"message": "บันทึกรูปปกแล้ว" if value else "ลบรูปปกแล้ว"}), 200
+
+
+MAX_REORDER = 1000
+
+
+def _reorder(table: str, ids):
+    """ตั้ง sort_order = 1, 2, 3, ... ตามลำดับ ids ที่ส่งมา (ใช้ร่วมกันทั้งด่านและบทเรียน)"""
+    if not isinstance(ids, list) or not ids or len(ids) > MAX_REORDER:
+        return jsonify({"error": "ต้องส่ง ids เป็นรายการเรียงตามลำดับที่ต้องการ"}), 400
+    if len(set(map(str, ids))) != len(ids):
+        return jsonify({"error": "ids ซ้ำกัน"}), 400
+    db.execute_many(
+        f"UPDATE {table} SET sort_order = %s WHERE id = %s",
+        [(i + 1, x) for i, x in enumerate(ids)],
+    )
+    return jsonify({"message": "บันทึกลำดับแล้ว"}), 200
+
+
+def reorder():
+    """PUT /admin/reorder/challenges (admin) — body {"ids": ["sqli-login", "idor-files", ...]}"""
+    data = request.get_json(silent=True) or {}
+    ids = data.get("ids")
+    if isinstance(ids, list) and not all(isinstance(x, str) and 0 < len(x) <= 50 for x in ids):
+        return jsonify({"error": "id ด่านไม่ถูกต้อง"}), 400
+    return _reorder("challenges", ids)

@@ -43,10 +43,18 @@ import {
   type AdminChallenge,
   type ChallengeInput,
   apiAdminSetCover,
+  apiAdminReorderChallenges,
+  apiAdminReorderLessons,
   challengeCoverUrl,
   EMPTY_MISSION,
   type Mission,
 } from "@/lib/api";
+import CoverImage from "@/components/CoverImage";
+import {
+  useReorder,
+  ReorderControls,
+  reorderRowClass,
+} from "@/components/Reorder";
 import {
   fileToCardImage,
   getCustomCardImages,
@@ -189,6 +197,21 @@ function LessonsManager() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // จัดลำดับบทเรียน (ลาก/ลูกศร) -> หน้า Learning Path เรียงตามนี้
+  const reorder = useReorder({
+    items: lessons,
+    setItems: setLessons,
+    save: (list) => apiAdminReorderLessons(list.map((l) => l.id)),
+    onSaved: () => {
+      setErr("");
+      setMsg("บันทึกลำดับบทเรียนแล้ว ✓");
+    },
+    onError: (m) => {
+      setMsg("");
+      setErr(m);
+    },
+  });
 
   function startAdd() {
     setForm({ ...EMPTY_LESSON, slug: autoSlug() }); // ตั้ง slug ให้อัตโนมัติ
@@ -333,18 +356,14 @@ function LessonsManager() {
                 </div>
                 <p className="text-[11px] text-[#F2F4F1]/60">
                   รองรับ PNG / JPG / WebP — ระบบย่อรูปให้อัตโนมัติ
-                  และครอปให้พอดีกรอบการ์ด
+                  และแสดงเต็มรูปไม่ถูกตัด (ขอบที่เหลือเติมด้วยพื้นหลังเบลอจากรูปเดียวกัน)
                 </p>
               </div>
 
               {/* ตัวอย่าง: สัดส่วนเดียวกับรูปบนการ์ดจริง */}
               <div className="w-full aspect-[149/117] rounded-lg overflow-hidden bg-[#31302E] border border-[#BEBEBE]/20 flex items-center justify-center">
                 {form.cover ? (
-                  <img
-                    src={form.cover}
-                    alt="ตัวอย่างรูปปกบทเรียน"
-                    className="w-full h-full object-cover"
-                  />
+                  <CoverImage src={form.cover} alt="ตัวอย่างรูปปกบทเรียน" />
                 ) : (
                   <span className="text-[11px] font-bold text-[#F2F4F1]/40">
                     ยังไม่มีรูปปก
@@ -408,12 +427,22 @@ function LessonsManager() {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {lessons.map((l) => (
+          <p className="mb-2 text-xs text-[#31302E]/70">
+            จัดลำดับ: ลากแถว หรือกดลูกศร ↑↓ — บันทึกให้อัตโนมัติ · หน้า Learning Path เรียงตามลำดับนี้
+          </p>
+              {lessons.map((l, i) => (
                 <div
                   key={l.id}
-                  className="bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center justify-between gap-4"
+                  {...reorder.rowProps(i)}
+                  className={`bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center gap-4 ${reorderRowClass}`}
                 >
-                  <div className="min-w-0">
+                  <ReorderControls
+                    index={i}
+                    total={lessons.length}
+                    disabled={reorder.saving}
+                    onMove={reorder.move}
+                  />
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#1C1A16] text-[#FFB020]">
                         #{l.sort_order}
@@ -486,6 +515,21 @@ function ChallengesManager() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // จัดลำดับด่าน (ลาก/ลูกศร) -> หน้า Challenges เรียงตามนี้
+  const reorder = useReorder({
+    items,
+    setItems,
+    save: (list) => apiAdminReorderChallenges(list.map((c) => c.id)),
+    onSaved: () => {
+      setErr("");
+      setMsg("บันทึกลำดับด่านแล้ว ✓");
+    },
+    onError: (m) => {
+      setMsg("");
+      setErr(m);
+    },
+  });
 
   function startEdit(c: AdminChallenge) {
     setForm({
@@ -921,12 +965,22 @@ function ChallengesManager() {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {items.map((c) => (
+          <p className="mb-2 text-xs text-[#31302E]/70">
+            จัดลำดับ: ลากแถว หรือกดลูกศร ↑↓ — บันทึกให้อัตโนมัติ · หน้า Challenges เรียงตามลำดับนี้
+          </p>
+              {items.map((c, i) => (
                 <div
                   key={c.id}
-                  className="bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center justify-between gap-4"
+                  {...reorder.rowProps(i)}
+                  className={`bg-[#31302E] text-[#F2F4F1] rounded-xl p-4 flex items-center gap-4 ${reorderRowClass}`}
                 >
-                  <div className="flex items-center gap-4 min-w-0">
+                  <ReorderControls
+                    index={i}
+                    total={items.length}
+                    disabled={reorder.saving}
+                    onMove={reorder.move}
+                  />
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
                     {/* รูปตัวอย่างด้านหน้ารายการในหน้า Admin */}
                     <div className="w-14 h-14 rounded-lg overflow-hidden bg-[#1C1A16] shrink-0">
                       <img

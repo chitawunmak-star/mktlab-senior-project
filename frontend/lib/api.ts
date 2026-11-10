@@ -561,6 +561,28 @@ export async function apiAdminUpdateChallenge(
   });
 }
 
+/** PUT /admin/reorder/challenges — บันทึกลำดับด่านใหม่ทั้งหมด (ต้องเป็น admin) */
+export async function apiAdminReorderChallenges(
+  ids: string[]
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>("/admin/reorder/challenges", {
+    method: "PUT",
+    auth: true,
+    body: { ids },
+  });
+}
+
+/** PUT /admin/reorder/lessons — บันทึกลำดับบทเรียนใหม่ทั้งหมด (ต้องเป็น admin) */
+export async function apiAdminReorderLessons(
+  ids: number[]
+): Promise<{ message: string }> {
+  return apiFetch<{ message: string }>("/admin/reorder/lessons", {
+    method: "PUT",
+    auth: true,
+    body: { ids },
+  });
+}
+
 /** PUT /admin/challenges/:id/cover — ตั้งรูปปกการ์ด (data URL) หรือส่ง "" เพื่อลบ (ต้องเป็น admin) */
 export async function apiAdminSetCover(
   id: string,

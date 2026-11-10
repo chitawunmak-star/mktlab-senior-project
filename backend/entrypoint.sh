@@ -37,6 +37,25 @@ if [ -n "${CHALLENGE_FLAG:-}" ]; then
     chown root:root /root/flag.txt
 fi
 
+# 3.6) ตั้งค่าเฉพาะด่าน OS ตาม CHALLENGE_ID ที่ Lab Manager ส่งมา
+#      image นี้รวมทุกด่านไว้ด้วยกัน -> ช่องโหว่ของด่าน OS ต้อง "เปิดเฉพาะ container ของด่านนั้น"
+#      ไม่งั้นผู้เล่นด่านหนึ่งจะใช้ช่องโหว่ของอีกด่านเป็นทางลัดได้
+CHALLENGE_ID="${CHALLENGE_ID:-}"
+
+# ด่าน sudo-misconfig: กฎ sudo ที่ตั้งพลาด (ให้ player รัน find เป็น root ได้โดยไม่ใส่รหัส)
+rm -f /etc/sudoers.d/sudo-misconfig
+if [ "$CHALLENGE_ID" = "sudo-misconfig" ]; then
+    printf '%s\n' 'Defaults:player !lecture' 'player ALL=(root) NOPASSWD: /usr/bin/find' \
+        > /etc/sudoers.d/sudo-misconfig
+    chmod 0440 /etc/sudoers.d/sudo-misconfig
+fi
+
+# ด่านอื่นที่ไม่ใช่ suid-privesc: ถอด SUID ของ sysinfo ออก (กันใช้เป็นทางลัดไป root)
+#   ถ้าไม่มี CHALLENGE_ID (Lab Manager รุ่นเก่า) คงไว้เหมือนเดิม เพื่อไม่ให้ด่านเดิมพัง
+if [ -n "$CHALLENGE_ID" ] && [ "$CHALLENGE_ID" != "suid-privesc" ]; then
+    chmod u-s /usr/local/bin/sysinfo
+fi
+
 # 4) ตรวจว่า config ของ sshd ถูกต้องก่อนส่งต่อให้ supervisord
 #    (-t = test mode; ถ้า config พัง จะได้เห็น error ชัดๆ ตรงนี้เลย)
 /usr/sbin/sshd -t

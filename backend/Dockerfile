@@ -6,6 +6,8 @@
 #   2. suid-privesc (OS / Privilege Escalation) -> port 22 (SSH)
 #   3. stored-xss   (Web / Stored XSS)          -> port 5001
 #   4. idor-files   (Web / IDOR)                 -> port 5002
+#   +  cookie-admin 5003, source-secret 5004, sqli-union 5005, mass-assign 5006,
+#      debug-leak 5007 (web) และ sudo-misconfig (OS ผ่าน terminal/SSH เหมือน suid-privesc)
 # (ทุก container มี terminal ในเว็บผ่าน ttyd -> port 7681 ด้วย)
 #
 # แนวทางความปลอดภัยของตัวอิมเมจเอง (ไม่ใช่ช่องโหว่ของโจทย์):
@@ -47,9 +49,11 @@ LABEL maintainer="senior-project-cyber-range"
 LABEL description="Dynamic Cyber Range - Monolithic Lab Image"
 
 # ติดตั้งเฉพาะ package ที่จำเป็นต่อการรันจริง (ไม่ติดตั้ง tool ที่ช่วย exploit ได้)
+#   sudo = ใช้ในด่าน sudo-misconfig (กฎ sudo ถูกเปิดตอน start เฉพาะ container ของด่านนั้น)
 RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-server \
         supervisor \
+        sudo \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /run/sshd /var/log/supervisor
 
@@ -102,6 +106,24 @@ RUN chown -R labuser:labuser /app/challenges/source-secret
 
 
 
+
+# --- Challenge: sqli-union (web, port 5005) ---
+COPY challenges/sqli-union/requirements.txt /app/challenges/sqli-union/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/sqli-union/requirements.txt
+COPY challenges/sqli-union /app/challenges/sqli-union
+RUN chown -R labuser:labuser /app/challenges/sqli-union
+
+# --- Challenge: mass-assign (web, port 5006) ---
+COPY challenges/mass-assign/requirements.txt /app/challenges/mass-assign/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/mass-assign/requirements.txt
+COPY challenges/mass-assign /app/challenges/mass-assign
+RUN chown -R labuser:labuser /app/challenges/mass-assign
+
+# --- Challenge: debug-leak (web, port 5007) ---
+COPY challenges/debug-leak/requirements.txt /app/challenges/debug-leak/requirements.txt
+RUN pip install --no-cache-dir -r /app/challenges/debug-leak/requirements.txt
+COPY challenges/debug-leak /app/challenges/debug-leak
+RUN chown -R labuser:labuser /app/challenges/debug-leak
 
 # NEW_CHALLENGE_INSTALL — new_challenge.py แทรกบล็อกติดตั้งด่านใหม่เหนือบรรทัดนี้ (อย่าลบ)
 

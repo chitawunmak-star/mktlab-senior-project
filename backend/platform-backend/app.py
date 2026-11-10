@@ -152,6 +152,20 @@ def route_admin_update_challenge(cid):
     return challenges_admin.update(cid)
 
 
+@app.route("/admin/reorder/challenges", methods=["PUT"])
+@auth.require_admin
+def route_admin_reorder_challenges():
+    """จัดลำดับด่านใหม่ (หน้า Challenges เรียงตามนี้)"""
+    return challenges_admin.reorder()
+
+
+@app.route("/admin/reorder/lessons", methods=["PUT"])
+@auth.require_admin
+def route_admin_reorder_lessons():
+    """จัดลำดับบทเรียนใหม่ (หน้า Learning Path เรียงตามนี้)"""
+    return lessons.reorder()
+
+
 @app.route("/admin/challenges/<cid>/cover", methods=["PUT"])
 @auth.require_admin
 def route_admin_set_cover(cid):

@@ -21,7 +21,7 @@ import db
 
 # ด่านที่ "มีโค้ด lab จริง" ในระบบตอนนี้ (ตรงกับ CHALLENGE_PROFILES ใน lab-manager)
 # ใช้เตือน admin ว่า id ไหนตั้ง available ได้โดยเล่นได้จริง
-BUILTIN_PLAYABLE = {"sqli-login", "suid-privesc", "stored-xss", "idor-files", "cookie-admin", "source-secret"}
+BUILTIN_PLAYABLE = {"sqli-login", "suid-privesc", "stored-xss", "idor-files", "cookie-admin", "source-secret", "sqli-union", "mass-assign", "debug-leak", "sudo-misconfig"}
 
 # หมวดพื้นฐาน (ใช้เป็น fallback ตอนนับหมวดใน dashboard ถ้าคลังว่าง)
 CATEGORIES = ["SQL Injection", "XSS", "CSRF", "IDOR", "OS / Linux"]

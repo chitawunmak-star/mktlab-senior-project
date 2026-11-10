@@ -129,6 +129,8 @@ def create_lesson():
     if db.query_one("SELECT id FROM lessons WHERE slug = %s", (v["slug"],)):
         return jsonify({"error": "slug นี้มีอยู่แล้ว"}), 409
 
+    if v["sort_order"] <= 0:  # ไม่ได้ระบุลำดับ -> ต่อท้ายสุด
+        v["sort_order"] = db.next_sort_order("lessons")
     new_id = db.execute(
         "INSERT INTO lessons "
         "(slug,title,category,difficulty,what,why,how_steps,payload,defend,body,challenge_id,sort_order) "
@@ -166,3 +168,28 @@ def delete_lesson(lesson_id):
     """DELETE /admin/lessons/<id> (admin) — ลบบทเรียน"""
     db.execute("DELETE FROM lessons WHERE id = %s", (lesson_id,))
     return jsonify({"message": "ลบบทเรียนแล้ว"}), 200
+
+
+MAX_REORDER = 1000
+
+
+def _reorder(table: str, ids):
+    """ตั้ง sort_order = 1, 2, 3, ... ตามลำดับ ids ที่ส่งมา (ใช้ร่วมกันทั้งด่านและบทเรียน)"""
+    if not isinstance(ids, list) or not ids or len(ids) > MAX_REORDER:
+        return jsonify({"error": "ต้องส่ง ids เป็นรายการเรียงตามลำดับที่ต้องการ"}), 400
+    if len(set(map(str, ids))) != len(ids):
+        return jsonify({"error": "ids ซ้ำกัน"}), 400
+    db.execute_many(
+        f"UPDATE {table} SET sort_order = %s WHERE id = %s",
+        [(i + 1, x) for i, x in enumerate(ids)],
+    )
+    return jsonify({"message": "บันทึกลำดับแล้ว"}), 200
+
+
+def reorder():
+    """PUT /admin/reorder/lessons (admin) — body {"ids": [3, 1, 2, ...]} (id บทเรียน)"""
+    data = request.get_json(silent=True) or {}
+    ids = data.get("ids")
+    if isinstance(ids, list) and not all(isinstance(x, int) and not isinstance(x, bool) for x in ids):
+        return jsonify({"error": "id บทเรียนไม่ถูกต้อง"}), 400
+    return _reorder("lessons", ids)

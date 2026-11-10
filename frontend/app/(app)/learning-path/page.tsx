@@ -1,17 +1,30 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Loader2 } from "lucide-react";
 import { apiLessons, type Lesson } from "@/lib/api";
 import { SVG_ASSETS } from "@/lib/assets";
 import Cardleaning from "@/components/LearningCard";
 import { getLessonCover } from "@/lib/lessonCover";
+import Pagination, { paginate } from "@/components/Pagination";
+
+const PER_PAGE = 8; // การ์ดบทเรียนต่อหน้า (4 คอลัมน์ x 2 แถว)
 
 export default function LearningPathPage() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const gridTopRef = useRef<HTMLDivElement>(null);
+
+  // หน้าปัจจุบัน — ผูกกับคำค้น: พิมพ์ค้นหาใหม่เมื่อไหร่ กลับไปหน้า 1 เอง
+  const [pageState, setPageState] = useState({ key: searchQuery, page: 1 });
+  const page = pageState.key === searchQuery ? pageState.page : 1;
+
+  function goToPage(p: number) {
+    setPageState({ key: searchQuery, page: p });
+    gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   useEffect(() => {
     apiLessons()
@@ -26,6 +39,12 @@ export default function LearningPathPage() {
     (l) =>
       l.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       l.category.toLowerCase().includes(searchQuery.toLowerCase()),
+  );
+
+  const { pageItems, totalPages, current } = paginate(
+    filteredLessons,
+    page,
+    PER_PAGE,
   );
 
   return (
@@ -85,7 +104,10 @@ export default function LearningPathPage() {
           }}
         />
 
-        <div className="max-w-[1180px] mx-auto px-6 lg:px-12 relative">
+        <div
+          ref={gridTopRef}
+          className="max-w-[1180px] mx-auto px-6 lg:px-12 relative scroll-mt-6"
+        >
           {/* Loading / Error States */}
           {loading && (
             <div className="flex items-center justify-center gap-3 py-20 text-[#F2F4F1] font-bold">
@@ -101,16 +123,23 @@ export default function LearningPathPage() {
 
           {/* Grid แสดงการ์ดบทเรียนผ่าน Component <Cardleaning /> */}
           {!loading && !error && filteredLessons.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-9 max-w-[1080px] mx-auto">
-              {filteredLessons.map((lesson) => (
-                <Cardleaning
-                  key={lesson.id}
-                  href={`/learning-path/${lesson.slug}`}
-                  title={lesson.title}
-                  cover={getLessonCover(lesson)}
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-9 max-w-[1080px] mx-auto">
+                {pageItems.map((lesson) => (
+                  <Cardleaning
+                    key={lesson.id}
+                    href={`/learning-path/${lesson.slug}`}
+                    title={lesson.title}
+                    cover={getLessonCover(lesson)}
+                  />
+                ))}
+              </div>
+              <Pagination
+                page={current}
+                totalPages={totalPages}
+                onChange={goToPage}
+              />
+            </>
           )}
 
           {/* ถ้าค้นหาแล้วไม่เจอ */}

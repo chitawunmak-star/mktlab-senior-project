@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { apiChallenges, type ChallengeMeta } from "@/lib/api";
 import ChallengeCard, { CATEGORY_CONFIG } from "@/components/ChallengeCard";
+import Pagination, { paginate } from "@/components/Pagination";
 
 const CATEGORY_LIST = ["SQL Injection", "XSS", "CSRF", "IDOR", "OS / Linux"];
+const PER_PAGE = 6; // การ์ดด่านต่อหน้า
 
 export default function ChallengesPage() {
   const router = useRouter();
@@ -20,6 +22,17 @@ export default function ChallengesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const gridTopRef = useRef<HTMLDivElement>(null);
+
+  // หน้าปัจจุบัน — ผูกกับคำค้น/หมวด: เปลี่ยนการค้นหาเมื่อไหร่ กลับไปหน้า 1 เอง
+  const filterKey = `${selectedCategory}|${searchQuery}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+
+  function goToPage(p: number) {
+    setPageState({ key: filterKey, page: p });
+    gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   // รองรับกรณีส่ง query ?category=... มาจากลิงก์อื่น
   useEffect(() => {
@@ -74,6 +87,12 @@ export default function ChallengesPage() {
       c.category.toLowerCase().includes(q);
     return matchCategory && matchSearch;
   });
+
+  const { pageItems, totalPages, current } = paginate(
+    filteredChallenges,
+    page,
+    PER_PAGE,
+  );
 
   return (
     <div className="relative flex-1 flex flex-col">
@@ -163,7 +182,10 @@ export default function ChallengesPage() {
       </div>
 
       {/* ================= ส่วนล่าง (พื้นหลังสีเข้ม #31302E เต็มจอ) ================= */}
-      <div className="relative flex-1 w-screen left-1/2 -translate-x-1/2 bg-[#31302E] text-[#F2F4F1] -mb-8 py-10">
+      <div
+        ref={gridTopRef}
+        className="relative flex-1 w-screen left-1/2 -translate-x-1/2 bg-[#31302E] text-[#F2F4F1] -mb-8 py-10 scroll-mt-4"
+      >
         <div className="max-w-[1180px] mx-auto px-6 lg:px-12">
           {loading && (
             <div className="py-20 text-center font-bold text-[#F2F4F1]">
@@ -179,15 +201,24 @@ export default function ChallengesPage() {
 
           {/* เรียกใช้ Component <ChallengeCard /> */}
           {!loading && !error && filteredChallenges.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-[980px]">
-              {filteredChallenges.map((c) => (
-                <ChallengeCard
-                  key={c.id}
-                  challenge={c}
-                  onStart={(id) => router.push(`/challenges/${id}/play`)}
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-[980px]">
+                {pageItems.map((c) => (
+                  <ChallengeCard
+                    key={c.id}
+                    challenge={c}
+                    onStart={(id) => router.push(`/challenges/${id}/play`)}
+                  />
+                ))}
+              </div>
+              <div className="max-w-[980px]">
+                <Pagination
+                  page={current}
+                  totalPages={totalPages}
+                  onChange={goToPage}
                 />
-              ))}
-            </div>
+              </div>
+            </>
           )}
 
           {!loading && !error && filteredChallenges.length === 0 && (

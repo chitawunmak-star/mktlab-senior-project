@@ -81,7 +81,8 @@ def upload():
         db.execute(
             "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (cid, title, category, difficulty, description, False, 0, hints_text),
+            (cid, title, category, difficulty, description, False,
+             db.next_sort_order("challenges"), hints_text),   # ด่านใหม่ไปต่อท้ายสุด
         )
     except Exception as e:
         scaffold.unscaffold_challenge(cid)   # rollback การต่อสาย

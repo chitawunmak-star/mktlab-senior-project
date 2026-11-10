@@ -53,3 +53,24 @@ def execute(sql, params=None):
         return cur.lastrowid
     finally:
         conn.close()
+
+
+def execute_many(sql, rows):
+    """รันคำสั่งเดียวกันหลายแถวใน transaction เดียว (ใช้ตอนบันทึกลำดับ) — พังกลางทาง = ไม่เปลี่ยนเลย"""
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.executemany(sql, rows)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def next_sort_order(table: str) -> int:
+    """ลำดับถัดไปท้ายสุดของตาราง (ของใหม่ไปต่อท้าย ไม่ไปแทรกบนสุด)"""
+    assert table in ("challenges", "lessons")
+    row = query_one(f"SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM {table}")
+    return int((row or {}).get("n") or 1)

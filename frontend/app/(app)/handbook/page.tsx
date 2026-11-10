@@ -1,15 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  FolderCode,
-  Radar,
-  Shield,
-  KeyRound,
-  Zap,
-  Code,
-  LucideIcon,
-} from "lucide-react";
+import { Terminal, Globe, Flag, LucideIcon } from "lucide-react";
 
 type Usage = {
   label: string;
@@ -20,6 +12,7 @@ type Command = {
   id: string;
   title: string;
   desc: string;
+  labs: string[]; // ด่านที่ได้ใช้คำสั่งนี้
   usage: Usage[];
 };
 
@@ -30,208 +23,217 @@ type Category = {
   commands: Command[];
 };
 
+// ==========================================================================
+// เหลือเฉพาะคำสั่ง/เครื่องมือที่ "ใช้จริง" ในด่านของ MKTLAB
+//   - TERMINAL : ด่าน SUID Privilege Escalation (เครื่อง lab มีแค่คำสั่ง Linux พื้นฐาน)
+//   - BROWSER  : ด่านเว็บทั้ง 5 ด่าน (ใช้เบราว์เซอร์อย่างเดียว ไม่ต้องลงโปรแกรมเพิ่ม)
+// labs = ด่านที่ได้ใช้ (แสดงเป็นป้ายใต้ชื่อคำสั่ง) — เพิ่มด่านใหม่แล้วใช้คำสั่งใหม่ ก็เติมที่นี่
+// ==========================================================================
+const LAB = {
+  suid: "SUID Privilege Escalation",
+  sqli: "Login Bypass",
+  cookie: "Cookie Admin",
+  idor: "ใบแจ้งหนี้ของคนอื่น (IDOR)",
+  source: "ความลับในซอร์สโค้ด",
+  xss: "Stored XSS",
+  union: "ค้นหาสินค้า: UNION",
+  mass: "แก้โปรไฟล์เป็นแอดมิน",
+  debug: "หน้า Error เผยความลับ",
+  sudo: "sudo ตั้งค่าพลาด",
+};
+
 const HANDBOOK_CATEGORIES: Category[] = [
   {
-    id: "system",
-    label: "SYSTEM & FILES",
-    icon: FolderCode,
+    id: "terminal",
+    label: "TERMINAL (LINUX)",
+    icon: Terminal,
     commands: [
       {
-        id: "apt-get install",
-        title: "apt-get install",
-        desc: "ใช้ติดตั้งแพ็กเกจหรือเครื่องมือเพิ่มเติมบนระบบที่ใช้ตระกูล Debian/Ubuntu เป็น root หรือใช้ร่วมกับ sudo",
-        usage: [
-          { label: "ติดตั้งแพ็กเกจ", code: "apt-get install [package name]" },
-        ],
+        id: "ssh",
+        title: "ssh",
+        desc: "เข้าเครื่อง lab จาก Terminal ของเครื่องตัวเอง (ใช้แทน Terminal บนหน้าเว็บได้) — IP, พอร์ต และรหัสผ่าน ดูได้ใต้ Terminal ในหน้า lab",
+        labs: [LAB.suid, LAB.sudo],
+        usage: [{ label: "เชื่อมต่อเครื่อง lab", code: "ssh player@[IP] -p [PORT]" }],
       },
       {
-        id: "cat",
-        title: "cat",
-        desc: "แสดงเนื้อหาไฟล์ข้อความออกทางหน้าจอ นิยมใช้เปิดดูไฟล์ flag หรือไฟล์ config อย่างรวดเร็ว",
-        usage: [{ label: "อ่านไฟล์", code: "cat [filename]" }],
-      },
-      {
-        id: "cd",
-        title: "cd",
-        desc: "เปลี่ยนไดเรกทอรีที่กำลังทำงานอยู่ในปัจจุบัน",
+        id: "whoami / id",
+        title: "whoami / id",
+        desc: "ดูว่าตอนนี้เราเป็นผู้ใช้คนไหน และอยู่กลุ่มอะไร — ใช้เช็กก่อนและหลังยกระดับสิทธิ์ (ถ้าได้ root จะเห็น uid=0)",
+        labs: [LAB.suid, LAB.sudo],
         usage: [
-          { label: "เข้าโฟลเดอร์", code: "cd [directory]" },
-          { label: "กลับไปโฟลเดอร์ก่อนหน้า", code: "cd .." },
+          { label: "ชื่อผู้ใช้ปัจจุบัน", code: "whoami" },
+          { label: "uid / gid / กลุ่มทั้งหมด", code: "id" },
         ],
       },
       {
         id: "ls",
         title: "ls",
-        desc: "แสดงรายการไฟล์และโฟลเดอร์ในไดเรกทอรีปัจจุบัน",
-        usage: [{ label: "แสดงรายการทั้งหมด รวมไฟล์ซ่อน", code: "ls -la" }],
-      },
-      {
-        id: "mkdir",
-        title: "mkdir",
-        desc: "สร้างไดเรกทอรีใหม่",
-        usage: [{ label: "สร้างโฟลเดอร์", code: "mkdir [directory name]" }],
-      },
-      {
-        id: "rm",
-        title: "rm",
-        desc: "ลบไฟล์หรือโฟลเดอร์ ใช้ด้วยความระมัดระวังเพราะไม่มีถังขยะให้กู้คืน",
+        desc: "แสดงไฟล์และโฟลเดอร์ พร้อมสิทธิ์ของไฟล์ — ถ้าเห็นตัว s แทน x เช่น -rwsr-xr-x แปลว่าไฟล์นั้นมี SUID (รันด้วยสิทธิ์เจ้าของไฟล์)",
+        labs: [LAB.suid],
         usage: [
-          { label: "ลบไฟล์", code: "rm [filename]" },
-          { label: "ลบทั้งโฟลเดอร์", code: "rm -rf [directory]" },
+          { label: "แสดงทั้งหมด รวมไฟล์ซ่อน + สิทธิ์", code: "ls -la" },
+          { label: "ดูไฟล์ในโฟลเดอร์อื่น", code: "ls -la [directory]" },
+        ],
+      },
+      {
+        id: "cd",
+        title: "cd",
+        desc: "ย้ายไปทำงานในโฟลเดอร์อื่น",
+        labs: [LAB.suid],
+        usage: [
+          { label: "เข้าโฟลเดอร์", code: "cd [directory]" },
+          { label: "ถอยกลับหนึ่งชั้น", code: "cd .." },
+          { label: "กลับโฟลเดอร์บ้านของตัวเอง", code: "cd ~" },
+        ],
+      },
+      {
+        id: "cat",
+        title: "cat",
+        desc: "แสดงเนื้อหาไฟล์ออกทางหน้าจอ — ใช้เปิดอ่านไฟล์ข้อความ หรือไฟล์ flag เมื่อมีสิทธิ์พอ",
+        labs: [LAB.suid, LAB.sudo],
+        usage: [{ label: "อ่านไฟล์", code: "cat [filename]" }],
+      },
+      {
+        id: "find",
+        title: "find",
+        desc: "ค้นหาไฟล์ทั้งเครื่องตามเงื่อนไข เช่น ชื่อ หรือสิทธิ์ของไฟล์ — ใส่ 2>/dev/null เพื่อซ่อนข้อความ Permission denied · ตัวเลือก -exec สั่งรันคำสั่งกับไฟล์ที่เจอได้",
+        labs: [LAB.suid, LAB.sudo],
+        usage: [
+          { label: "หาไฟล์จากชื่อ", code: 'find / -name "[ชื่อไฟล์]" 2>/dev/null' },
+          { label: "หาไฟล์ที่มี SUID bit", code: "find / -perm -4000 -type f 2>/dev/null" },
+          { label: "รันคำสั่งกับไฟล์ที่เจอ", code: "find [path] -name \"[ชื่อไฟล์]\" -exec [command] {} \\;" },
         ],
       },
       {
         id: "sudo",
         title: "sudo",
-        desc: "รันคำสั่งด้วยสิทธิ์ผู้ดูแลระบบ (root) ชั่วคราว",
-        usage: [{ label: "รันคำสั่งแบบ root", code: "sudo [command]" }],
-      },
-    ],
-  },
-  {
-    id: "network",
-    label: "NETWORK RECON",
-    icon: Radar,
-    commands: [
-      {
-        id: "nmap",
-        title: "nmap",
-        desc: "สแกนพอร์ตและบริการที่เปิดอยู่บนเครื่องเป้าหมาย เพื่อสำรวจพื้นผิวการโจมตี (attack surface) ก่อนเริ่มเจาะระบบ",
+        desc: "รันคำสั่งด้วยสิทธิ์ของผู้ใช้อื่น (ปกติคือ root) ตามกฎที่ผู้ดูแลระบบตั้งไว้ — sudo -l ดูว่าเรารันอะไรได้บ้าง เป็นคำสั่งแรกที่ควรลองเมื่อได้ shell",
+        labs: [LAB.sudo],
         usage: [
-          { label: "สแกนพอร์ตพื้นฐาน", code: "nmap [target-ip]" },
-          { label: "สแกนแบบละเอียด", code: "nmap -sV -A [target-ip]" },
+          { label: "ดูสิทธิ์ sudo ของตัวเอง", code: "sudo -l" },
+          { label: "รันคำสั่งในฐานะ root", code: "sudo [command]" },
         ],
       },
       {
-        id: "nslookup",
-        title: "nslookup",
-        desc: "ตรวจสอบข้อมูล DNS ของโดเมน เช่น IP ที่โดเมนนั้นชี้ไป",
-        usage: [{ label: "ค้นหา IP ของโดเมน", code: "nslookup [domain]" }],
+        id: "mkdir",
+        title: "mkdir",
+        desc: "สร้างโฟลเดอร์ใหม่ — โฟลเดอร์ /tmp เป็นที่ที่ผู้ใช้ทุกคนเขียนไฟล์ได้",
+        labs: [LAB.suid],
+        usage: [{ label: "สร้างโฟลเดอร์ (มีอยู่แล้วก็ไม่ error)", code: "mkdir -p [directory]" }],
       },
       {
-        id: "subfinder",
-        title: "subfinder",
-        desc: "ค้นหา subdomain ทั้งหมดที่เกี่ยวข้องกับโดเมนเป้าหมาย ใช้ในขั้นตอนสำรวจข้อมูลก่อนเจาะระบบ",
-        usage: [{ label: "ค้นหา subdomain", code: "subfinder -d [domain]" }],
-      },
-      {
-        id: "whois",
-        title: "whois",
-        desc: "ดึงข้อมูลการจดทะเบียนโดเมน เช่น เจ้าของ, วันหมดอายุ, name server",
-        usage: [{ label: "ตรวจสอบข้อมูลโดเมน", code: "whois [domain]" }],
-      },
-      {
-        id: "ping",
-        title: "ping",
-        desc: "ทดสอบว่าเครื่องเป้าหมายตอบสนองในเครือข่ายหรือไม่ และวัดเวลาตอบสนอง (latency)",
-        usage: [{ label: "ทดสอบการเชื่อมต่อ", code: "ping [target-ip]" }],
-      },
-    ],
-  },
-  {
-    id: "scanning",
-    label: "VULN SCANNING",
-    icon: Shield,
-    commands: [
-      {
-        id: "lynx",
-        title: "lynx",
-        desc: "เว็บเบราว์เซอร์แบบ text-only ใช้เปิดดูหน้าเว็บผ่าน terminal โดยไม่ต้องมี GUI",
-        usage: [{ label: "เปิดเว็บไซต์", code: "lynx [url]" }],
-      },
-      {
-        id: "openssl",
-        title: "openssl",
-        desc: "เครื่องมือด้าน cryptography ใช้ตรวจสอบใบรับรอง SSL/TLS หรือเข้ารหัส/ถอดรหัสข้อมูล",
+        id: "echo",
+        title: "echo",
+        desc: "พิมพ์ข้อความออกจอ หรือใช้ร่วมกับ > / >> เพื่อเขียนข้อความลงไฟล์",
+        labs: [LAB.suid],
         usage: [
-          {
-            label: "ตรวจสอบ SSL certificate ของเว็บไซต์",
-            code: "openssl s_client -connect [host]:443",
-          },
+          { label: "เขียนทับไฟล์ (สร้างไฟล์ใหม่)", code: "echo '[ข้อความ]' > [filename]" },
+          { label: "ต่อท้ายไฟล์", code: "echo '[ข้อความ]' >> [filename]" },
         ],
       },
       {
-        id: "nuclei",
-        title: "nuclei",
-        desc: "เครื่องมือสแกนช่องโหว่แบบใช้ template สำเร็จรูป สแกนหาช่องโหว่ที่รู้จักได้อย่างรวดเร็ว",
+        id: "chmod",
+        title: "chmod",
+        desc: "เปลี่ยนสิทธิ์ของไฟล์ — ไฟล์สคริปต์ต้องมีสิทธิ์ execute (x) ก่อนถึงจะสั่งรันได้",
+        labs: [LAB.suid],
+        usage: [{ label: "ทำให้ไฟล์รันได้", code: "chmod +x [filename]" }],
+      },
+      {
+        id: "PATH / which",
+        title: "$PATH / which",
+        desc: "$PATH คือรายชื่อโฟลเดอร์ที่ระบบไล่หาโปรแกรมตามลำดับ เวลาเราพิมพ์ชื่อคำสั่งเฉยๆ (เช่น ls) — which บอกว่าคำสั่งนั้นถูกหาเจอที่ไหน",
+        labs: [LAB.suid],
         usage: [
-          {
-            label: "สแกนเป้าหมายด้วย template พื้นฐาน",
-            code: "nuclei -u [target-url]",
-          },
+          { label: "ดูค่า PATH ปัจจุบัน", code: "echo $PATH" },
+          { label: "เพิ่มโฟลเดอร์ไว้หน้าสุดของ PATH", code: "export PATH=[directory]:$PATH" },
+          { label: "คำสั่งนี้ถูกเรียกจากไฟล์ไหน", code: "which [command]" },
         ],
       },
     ],
   },
   {
-    id: "remote",
-    label: "REMOTE ACCESS",
-    icon: KeyRound,
+    id: "browser",
+    label: "BROWSER (WEB)",
+    icon: Globe,
     commands: [
       {
-        id: "ftp",
-        title: "ftp",
-        desc: "เชื่อมต่อไปยังเซิร์ฟเวอร์ FTP เพื่อโอนย้ายไฟล์ระหว่างเครื่อง",
-        usage: [{ label: "เชื่อมต่อเซิร์ฟเวอร์ FTP", code: "ftp [target-ip]" }],
+        id: "เปิดแท็บใหม่",
+        title: "เปิดแท็บใหม่",
+        desc: "กดปุ่ม \"เปิดแท็บใหม่\" ในหน้า lab เพื่อเปิดเว็บเป้าหมายเต็มจอ — แก้ URL ได้เอง และใช้ View Source / DevTools ได้สะดวกกว่าในกรอบ",
+        labs: [LAB.sqli, LAB.cookie, LAB.idor, LAB.source, LAB.xss, LAB.union, LAB.mass, LAB.debug],
+        usage: [{ label: "ที่อยู่เว็บเป้าหมาย", code: "http://[IP]:[PORT]/" }],
       },
       {
-        id: "ssh",
-        title: "ssh",
-        desc: "เชื่อมต่อเข้าเครื่องระยะไกลอย่างปลอดภัยผ่าน Secure Shell",
+        id: "View Source",
+        title: "View Source",
+        desc: "ดูโค้ด HTML ต้นฉบับของหน้าเว็บ — คอมเมนต์ ลิงก์ หรือข้อมูลที่ไม่แสดงบนจอมักซ่อนอยู่ตรงนี้",
+        labs: [LAB.source, LAB.xss],
         usage: [
-          {
-            label: "เชื่อมต่อด้วย username",
-            code: "ssh [username]@[target-ip]",
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: "attacks",
-    label: "ATTACKS",
-    icon: Zap,
-    commands: [
-      {
-        id: "hydra",
-        title: "hydra",
-        desc: "เครื่องมือ crack ระบบ login แบบขนาน รองรับหลาย protocol",
-        usage: [
-          {
-            label: "ใช้งานแบบไม่ระบุ username",
-            code: "hydra -T [ip:port] -P [wordlist]",
-          },
+          { label: "คีย์ลัด (Windows / Mac)", code: "Ctrl + U  /  Cmd + Option + U" },
+          { label: "พิมพ์หน้า URL", code: "view-source:http://[IP]:[PORT]/" },
         ],
       },
       {
-        id: "john",
-        title: "john (John the Ripper)",
-        desc: "เครื่องมือ crack รหัสผ่านจากไฟล์ hash",
+        id: "robots.txt",
+        title: "robots.txt",
+        desc: "ไฟล์มาตรฐานที่บอก search engine ว่าห้ามเก็บหน้าไหน — แต่คนทั่วไปก็เปิดอ่านได้ จึงมักเผลอบอกที่อยู่ของหน้าที่อยากซ่อน",
+        labs: [LAB.source],
+        usage: [{ label: "เปิดดู", code: "http://[IP]:[PORT]/robots.txt" }],
+      },
+      {
+        id: "DevTools",
+        title: "DevTools",
+        desc: "เครื่องมือนักพัฒนาในเบราว์เซอร์ — แท็บ Elements ดู HTML ที่แสดงอยู่, Network ดูคำขอที่ส่งไปเซิร์ฟเวอร์, Console รัน JavaScript",
+        labs: [LAB.cookie, LAB.source, LAB.xss, LAB.mass],
         usage: [
-          {
-            label: "crack ไฟล์ hash ด้วย wordlist เริ่มต้น",
-            code: "john [hashfile]",
-          },
+          { label: "เปิด DevTools", code: "F12  /  Ctrl + Shift + I" },
+          { label: "เปิดหน้า Console ตรงๆ", code: "Ctrl + Shift + J" },
         ],
       },
       {
-        id: "bettercap",
-        title: "bettercap",
-        desc: "เฟรมเวิร์กสำหรับโจมตีและตรวจสอบเครือข่ายแบบครบวงจร",
-        usage: [{ label: "เริ่มโปรแกรม", code: "bettercap" }],
+        id: "Cookies",
+        title: "Cookies",
+        desc: "ข้อมูลเล็กๆ ที่เว็บฝากไว้ในเบราว์เซอร์ เช่น session หรือสถานะผู้ใช้ — ดูและแก้ค่าได้เองใน DevTools (ดับเบิลคลิกที่ช่อง Value) แล้วรีเฟรชหน้า",
+        labs: [LAB.cookie, LAB.xss],
+        usage: [
+          { label: "Chrome / Edge", code: "F12 > Application > Cookies" },
+          { label: "Firefox", code: "F12 > Storage > Cookies" },
+          { label: "อ่าน cookie ด้วย JavaScript (Console)", code: "document.cookie" },
+        ],
       },
-    ],
-  },
-  {
-    id: "scripting",
-    label: "SCRIPTING",
-    icon: Code,
-    commands: [
       {
-        id: "python3",
-        title: "python3",
-        desc: "รันสคริปต์หรือเปิด interactive shell ของ Python 3",
-        usage: [{ label: "รันไฟล์สคริปต์", code: "python3 [script.py]" }],
+        id: "URL / Parameter",
+        title: "URL / Parameter",
+        desc: "ตัวเลขหรือค่าใน URL คือข้อมูลที่ส่งไปให้เซิร์ฟเวอร์ — ลองเปลี่ยนค่าแล้วดูว่าเว็บตรวจสิทธิ์ก่อนแสดงข้อมูลหรือไม่",
+        labs: [LAB.idor, LAB.union, LAB.debug],
+        usage: [
+          { label: "ค่าในพาธ", code: "http://[IP]:[PORT]/[path]/[ID]" },
+          { label: "ค่าหลังเครื่องหมาย ?", code: "http://[IP]:[PORT]/[path]?[name]=[value]" },
+        ],
+      },
+      {
+        id: "ทดสอบ input",
+        title: "ทดสอบ input",
+        desc: "ลองใส่อักขระพิเศษหรือข้อมูลผิดชนิดในช่องกรอกข้อมูล แล้วสังเกตว่าเว็บ error แสดงผลแปลกไป หรือทำงานตามโค้ดที่เราใส่ — เป็นสัญญาณว่าเว็บไม่กรอง input",
+        labs: [LAB.sqli, LAB.xss, LAB.union, LAB.debug],
+        usage: [
+          { label: "อักขระที่มีความหมายใน SQL", code: "'   \"   --   #" },
+          { label: "ดูว่าเว็บแสดง HTML ที่เราพิมพ์ไหม", code: "<b>test</b>" },
+          { label: "ส่งตัวอักษรในช่องที่ควรเป็นตัวเลข", code: "?id=abc" },
+        ],
+      },
+      {
+        id: "Console / fetch",
+        title: "Console / fetch",
+        desc: "ส่งคำขอไปที่ API ของเว็บเองจากแท็บ Console — ไม่ต้องผ่านฟอร์ม จึงกำหนดข้อมูลที่ส่งได้ทุกช่อง (ดูรูปแบบคำขอจริงได้ในแท็บ Network ก่อน)",
+        labs: [LAB.mass],
+        usage: [
+          { label: "ดูข้อมูลที่ API ตอบกลับ", code: "fetch('/api/[path]').then(r => r.json()).then(console.log)" },
+          {
+            label: "ส่งข้อมูล JSON ด้วย POST",
+            code: "fetch('/api/[path]', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ [key]: '[value]' }) })",
+          },
+        ],
       },
     ],
   },
@@ -281,7 +283,7 @@ export default function HandbookPage() {
           HANDBOOK
         </h1>
         <p className="text-[#1C1A16] font-bold text-base mt-2">
-          รวมคำสั่งและเครื่องมือที่ใช้บ่อยระหว่างเล่นด่าน
+          รวมคำสั่งและเครื่องมือที่ใช้จริงในด่านของ MKTLAB
         </p>
       </div>
 
@@ -330,6 +332,22 @@ export default function HandbookPage() {
           <p className="text-[#F2F4F1] text-sm font-bold leading-relaxed max-w-[640px]">
             {activeCommand.desc}
           </p>
+
+          {/* ใช้ในด่านไหนบ้าง */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F2F4F1]/60">
+              <Flag className="w-3.5 h-3.5 text-[#A9761A]" />
+              ใช้ในด่าน
+            </span>
+            {activeCommand.labs.map((lab) => (
+              <span
+                key={lab}
+                className="text-[11px] font-bold px-2.5 py-1 rounded-md bg-[#1C1A16] text-[#FFB020]"
+              >
+                {lab}
+              </span>
+            ))}
+          </div>
 
           <div className="mt-4">
             {activeCommand.usage.map((u, idx) => (
