@@ -24,7 +24,9 @@ export default function ChallengesPage() {
   // รองรับกรณีส่ง query ?category=... มาจากลิงก์อื่น
   useEffect(() => {
     // อ่าน ?category= จาก URL ฝั่ง client (ไม่ใช้ useSearchParams เพราะทำให้ build production ล้ม)
-    const catParam = new URLSearchParams(window.location.search).get("category");
+    const catParam = new URLSearchParams(window.location.search).get(
+      "category",
+    );
     if (catParam && CATEGORY_LIST.includes(catParam)) {
       setSelectedCategory(catParam);
     }
@@ -89,7 +91,7 @@ export default function ChallengesPage() {
         {/* แถบค้นหา + ปุ่ม Dropdown หมวดหมู่ */}
         <div className="flex flex-wrap items-center gap-4 md:gap-7">
           <div className="flex items-center bg-[#31302E] text-[#F2F4F1] rounded-full px-5 py-3 w-full max-w-[520px] shadow-sm">
-            <span className="text-[#FFB020] font-bold text-sm mr-3 select-none">
+            <span className="text-[#FFB020] font-bold text-xl mr-3 select-none">
               $
             </span>
             <input

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Home,
   LayoutDashboard,
   Target,
   BookOpen,
@@ -23,7 +22,7 @@ type CrumbItem = {
   icon: LucideIcon;
 };
 
-// แผนที่เส้นทางหลักของเว็บคู่กับชื่อและไอคอน
+// แผนที่เส้นทางหลักของเว็บคู่กับชื่อและไอคอน (ไม่มีหน้าแรก Home แล้ว)
 const MAIN_ROUTES: Record<string, { label: string; icon: LucideIcon }> = {
   dashboard: { label: "Dashboard", icon: LayoutDashboard },
   challenges: { label: "Challenges", icon: Target },
@@ -42,7 +41,7 @@ export default function Breadcrumbs() {
   const firstSegment = segments[0];
   const secondSegment = segments[1];
 
-  // ถ้าอยู่ในหน้าอ่านบทเรียน (/learning-path/[slug]) ให้ดึงชื่อบทเรียนจริงมาแสดงบน Breadcrumbs
+  // ถ้าอยู่ในหน้าอ่านบทเรียน (/learning-path/[slug]) ให้ดึงชื่อบทเรียนจริงมาแสดง
   useEffect(() => {
     if (firstSegment === "learning-path" && secondSegment) {
       apiLessons()
@@ -56,21 +55,27 @@ export default function Breadcrumbs() {
     }
   }, [firstSegment, secondSegment]);
 
-  // เริ่มต้นชั้นแรกสุดด้วย "หน้าแรก" เสมอ
-  const crumbs: CrumbItem[] = [{ label: "หน้าแรก", href: "/", icon: Home }];
+  const crumbs: CrumbItem[] = [];
 
-  // ชั้นที่ 2: หมวดหลัก (เช่น Learning Path, Challenges, Dashboard)
+  // ชั้นที่ 1: หมวดหลัก (Dashboard, Challenges, Learning Path, ฯลฯ)
   if (firstSegment && MAIN_ROUTES[firstSegment]) {
     const mainRoute = MAIN_ROUTES[firstSegment];
     crumbs.push({
       label: mainRoute.label,
-      // ถ้ามีชั้นที่ 3 ต่อท้าย ให้ชั้นที่ 2 กดคลิกย้อนกลับได้
+      // ถ้าอยู่ในหน้าย่อย ให้คลิกชื่อหมวดหลักเพื่อย้อนกลับได้
       href: secondSegment ? `/${firstSegment}` : undefined,
       icon: mainRoute.icon,
     });
+  } else {
+    // กรณี fallback ให้แสดง Dashboard เป็นค่าเริ่มต้น
+    crumbs.push({
+      label: "Dashboard",
+      href: "/dashboard",
+      icon: LayoutDashboard,
+    });
   }
 
-  // ชั้นที่ 3: หน้าย่อย (เช่น หน้าอ่าน Blog บทเรียน หรือ หน้าเล่นด่าน Lab)
+  // ชั้นที่ 2: หน้าย่อย (หน้าอ่านบทเรียน หรือ หน้าเล่นด่าน Lab)
   if (firstSegment === "learning-path" && secondSegment) {
     crumbs.push({
       label: lessonTitle ?? secondSegment,
@@ -85,7 +90,6 @@ export default function Breadcrumbs() {
 
   return (
     <div className="w-full bg-[#BEBEBE] text-[#1C1A16] px-6 lg:px-12 py-1.5 border-b border-[#31302E]/15">
-      {/* ใช้คลาส breadcrumbs ของ daisyUI */}
       <div className="breadcrumbs text-xs font-bold p-0">
         <ul>
           {crumbs.map((item, idx) => {

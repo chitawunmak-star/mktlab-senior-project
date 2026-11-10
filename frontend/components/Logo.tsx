@@ -26,7 +26,7 @@ export default function Logo({
   }
 
   return (
-    <Link href="/" className={baseClass}>
+    <Link href="/dashboard" className={baseClass}>
       {content}
     </Link>
   );
