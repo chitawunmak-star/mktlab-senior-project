@@ -3,16 +3,10 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Clock, Bookmark, Play, Trophy } from "lucide-react";
+import { Clock, Play } from "lucide-react";
 import { SVG_ASSETS } from "@/lib/assets";
 import { apiDashboard, isLoggedIn, type DashboardData } from "@/lib/api";
 import { resolveChallengeImage } from "@/lib/cardImages";
-
-// เลือกรูปปกด่านจาก "หมวด" (ตอนนี้มีรูปจริง 2 แบบ ใช้เป็นค่าเริ่มต้นไปก่อน)
-function imageForCategory(category: string): string {
-  if (category === "XSS") return SVG_ASSETS.challengeStoredXss;
-  return SVG_ASSETS.challengeLoginBypass;
-}
 
 // แปลงวันที่จาก backend ("2026-10-16") เป็นแบบไทย ("16/10/2026")
 function formatDate(iso: string | null): string {
@@ -24,7 +18,6 @@ function formatDate(iso: string | null): string {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"recent" | "saved">("recent");
 
   // ข้อมูลจริงจาก backend (null = ยังไม่โหลดเสร็จ)
   const [data, setData] = useState<DashboardData | null>(null);
@@ -71,17 +64,15 @@ export default function DashboardPage() {
 
   // ---- มีข้อมูลแล้ว: เตรียมค่าไปแสดง ----
   const { user, stats } = data;
+  const displayName = user.display_name || user.username;
 
-  // แปลงรายการด่านล่าสุดจาก backend ให้พร้อมแสดง (ใส่รูปปกตามหมวด)
+  // แปลงรายการด่านล่าสุดจาก backend ให้พร้อมแสดง
   const recentChallenges = data.recent_challenges.map((c) => ({
     id: c.id,
     title: c.title,
     description: c.description,
     image: resolveChallengeImage(c),
   }));
-
-  // แท็บ "บันทึก" ยังไม่มีระบบ bookmark -> ว่างไว้ก่อน
-  const displayedChallenges = activeTab === "recent" ? recentChallenges : [];
 
   return (
     <div>
@@ -107,10 +98,7 @@ export default function DashboardPage() {
 
         <div className="flex-1 pb-6 md:pb-4 text-center md:text-left">
           <div className="text-3xl md:text-4xl font-bold text-[#F2F4F1]">
-            Hi,{" "}
-            <span className="text-[#FFB020] uppercase">
-              {user.display_name || user.username}
-            </span>
+            Hi, <span className="text-[#FFB020] uppercase">{displayName}</span>
           </div>
           <div className="text-base md:text-lg font-bold text-[#F2F4F1] mt-2">
             Ready to heck?
@@ -123,20 +111,7 @@ export default function DashboardPage() {
         สรุปการใช้งานของคุณ
       </h2>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-9 max-w-[1040px]">
-        {/* Card 0 — คะแนนรวม (เด่นสุด) */}
-        <div className="bg-[#0B7A72] text-[#F2F4F1] rounded-xl px-5 py-4">
-          <div className="text-xs font-bold flex items-center gap-1.5">
-            <Trophy className="w-3.5 h-3.5" />
-            คะแนนรวม
-          </div>
-          <div className="text-2xl font-bold text-[#FFB020] my-1.5">
-            {stats.total_score ?? 0}
-          </div>
-          <div className="h-[2px] bg-[#F2F4F1] my-2" />
-          <div className="text-xs font-bold">แต้มสะสมจากทุกด่าน</div>
-        </div>
-
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-9 max-w-[820px]">
         {/* Card 1 — ด่านที่ผ่านทั้งหมด */}
         <div className="bg-[#31302E] text-[#F2F4F1] rounded-xl px-5 py-4">
           <div className="text-xs font-bold">ด่าน</div>
@@ -172,53 +147,27 @@ export default function DashboardPage() {
 
       {/* คลังด่าน */}
       <div className="bg-[#31302E] rounded-2xl overflow-hidden text-[#F2F4F1] max-w-[960px]">
-        {/* แถบหัวข้อ + แท็บ ล่าสุด / บันทึก */}
+        {/* แถบหัวข้อ + ป้าย ล่าสุด */}
         <div className="bg-[#1C1A16] px-6 md:px-8 pt-3.5 flex items-end justify-between">
           <h3 className="text-xl md:text-2xl font-bold pb-3.5">คลังด่าน</h3>
 
-          <div className="flex items-end gap-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("recent")}
-              className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold rounded-t-xl transition-colors cursor-pointer ${
-                activeTab === "recent"
-                  ? "bg-[#31302E] text-[#F2F4F1]"
-                  : "text-[#F2F4F1]/75 hover:text-[#F2F4F1]"
-              }`}
-            >
-              <Clock className="w-4 h-4" />
-              ล่าสุด
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("saved")}
-              className={`inline-flex items-center gap-2 px-5 py-3 text-sm font-bold rounded-t-xl transition-colors cursor-pointer ${
-                activeTab === "saved"
-                  ? "bg-[#31302E] text-[#F2F4F1]"
-                  : "text-[#F2F4F1]/75 hover:text-[#F2F4F1]"
-              }`}
-            >
-              <Bookmark className="w-4 h-4" />
-              บันทึก
-            </button>
+          <div className="inline-flex items-center gap-2 px-5 py-3 text-sm font-bold rounded-t-xl bg-[#31302E] text-[#F2F4F1]">
+            <Clock className="w-4 h-4" />
+            ล่าสุด
           </div>
         </div>
 
         {/* รายการด่าน */}
         <div className="p-6 md:p-8 flex flex-col gap-3">
-          {displayedChallenges.length === 0 ? (
-            // ว่าง: แท็บบันทึกยังไม่มีระบบ หรือยังไม่เคยผ่านด่าน
+          {recentChallenges.length === 0 ? (
             <div className="text-sm font-bold text-[#F2F4F1]/70 py-6 text-center">
-              {activeTab === "saved"
-                ? "ยังไม่มีด่านที่บันทึกไว้"
-                : "ยังไม่เคยผ่านด่าน — ไปลองเล่นกันเลย!"}
+              ยังไม่เคยผ่านด่าน — ไปลองเล่นกันเลย!
             </div>
           ) : (
-            displayedChallenges.map((item) => (
+            recentChallenges.map((item) => (
               <Link
                 key={item.id}
-                href={`/challenges`}
+                href={`/challenges/${item.id}/play`}
                 className="group flex items-center justify-between gap-4 p-4 rounded-xl transition-all hover:bg-[#1C1A16]"
               >
                 <div className="flex items-center gap-5">
