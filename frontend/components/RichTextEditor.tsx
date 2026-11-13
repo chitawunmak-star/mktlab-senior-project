@@ -174,7 +174,7 @@ export default function RichTextEditor({
           <MenuBtn
             onClick={() => insertImage(editor)}
             icon={ImageIcon}
-            title="แทรกรูป (วาง URL)"
+            title="แทรกรูป"
           />
           <MenuBtn
             onClick={() => editor.chain().focus().setHorizontalRule().run()}

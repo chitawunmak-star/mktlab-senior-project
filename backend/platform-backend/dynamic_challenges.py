@@ -18,6 +18,9 @@ import sys
 
 from flask import request, jsonify
 
+import json
+
+import catalog
 import db
 import lab_client
 
@@ -44,6 +47,12 @@ def upload():
     difficulty = _clamp_difficulty(f.get("difficulty"))
     description = f.get("description") or ""
     hints_text = f.get("hints") or ""
+    # การ์ด "วิธีเล่นด่านนี้" — frontend ส่งมาเป็น JSON string {goal,start,flag,tools}
+    try:
+        mission_raw = json.loads(f.get("mission") or "{}")
+    except (ValueError, TypeError):
+        mission_raw = {}
+    mission_json = catalog.normalize_mission(mission_raw)
     try:
         port = int(f.get("port") or 0)
     except (ValueError, TypeError):
@@ -79,10 +88,10 @@ def upload():
     # ---- 2) เพิ่มแถว DB (ยังไม่เปิดให้เล่นจนกว่า build เสร็จ) ----
     try:
         db.execute(
-            "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO challenges (id, title, category, difficulty, description, available, sort_order, hints, mission) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (cid, title, category, difficulty, description, False,
-             db.next_sort_order("challenges"), hints_text),   # ด่านใหม่ไปต่อท้ายสุด
+             db.next_sort_order("challenges"), hints_text, mission_json),   # ด่านใหม่ไปต่อท้ายสุด
         )
     except Exception as e:
         scaffold.unscaffold_challenge(cid)   # rollback การต่อสาย

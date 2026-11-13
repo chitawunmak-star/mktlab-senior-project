@@ -95,7 +95,7 @@ export default function SignUp() {
                 </button>
               </div>
               <label className="block text-xs font-bold text-[#F2F4F1] mb-1.5">
-                Confirmpassword
+                Confirm password
               </label>
               <div className="relative mb-3">
                 <input

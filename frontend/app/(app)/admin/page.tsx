@@ -1066,6 +1066,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
   const [port, setPort] = useState("");
   const [description, setDescription] = useState("");
   const [hints, setHints] = useState("");
+  const [mission, setMission] = useState<Mission>({ ...EMPTY_MISSION });
   const [appFile, setAppFile] = useState<File | null>(null);
   const [phase, setPhase] = useState<
     "idle" | "working" | "building" | "success" | "failed"
@@ -1084,6 +1085,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     setPort("");
     setDescription("");
     setHints("");
+    setMission({ ...EMPTY_MISSION });
     setAppFile(null);
     setPhase("idle");
     setLog([]);
@@ -1149,6 +1151,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     form.append("difficulty", String(difficulty));
     form.append("description", description);
     form.append("hints", hints);
+    form.append("mission", JSON.stringify(mission));
     form.append("port", port);
     form.append("app_file", appFile);
 
@@ -1257,6 +1260,37 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
             placeholder={"คำใบ้ขั้นที่ 1\nคำใบ้ขั้นที่ 2\nคำใบ้ขั้นที่ 3"}
           />
         </Field>
+
+        {/* การ์ด "วิธีเล่นด่านนี้" — ผู้เล่นเห็นบนหน้า lab */}
+        <div className="rounded-xl border border-[#FFB020]/30 bg-[#1C1A16] p-4 mb-4">
+          <h3 className="text-sm font-bold text-[#FFB020] mb-0.5">
+            วิธีเล่นด่านนี้ (การ์ดบนหน้า lab)
+          </h3>
+          <p className="text-[11px] text-[#F2F4F1]/60 mb-3">
+            บอกว่าต้องทำอะไร เริ่มตรงไหน จบเมื่อไหร่ — แต่ไม่บอกวิธีเจาะ
+            (นั่นคือหน้าที่ของคำใบ้) · ว่างทุกช่อง = การ์ดจะแสดงคำอธิบายสั้นๆ แทน
+          </p>
+          {(
+            [
+              ["goal", "เป้าหมาย", "เข้าสู่ระบบในชื่อ admin โดยไม่รู้รหัสผ่าน"],
+              ["start", "เริ่มจาก", "ฟอร์ม Login — ลองกรอกค่าแปลกๆ แล้วสังเกตผล"],
+              ["flag", "Flag อยู่ที่", "ข้อความต้อนรับหลังล็อกอินสำเร็จ"],
+              ["tools", "เครื่องมือ", "เบราว์เซอร์อย่างเดียวพอ"],
+            ] as [keyof Mission, string, string][]
+          ).map(([key, label, ph]) => (
+            <Field key={key} label={label}>
+              <input
+                className={inputCls}
+                value={mission[key]}
+                maxLength={500}
+                onChange={(e) =>
+                  setMission((m) => ({ ...m, [key]: e.target.value }))
+                }
+                placeholder={ph}
+              />
+            </Field>
+          ))}
+        </div>
 
         {/* อัปโหลดไฟล์ app.py */}
         <div className="mb-2">

@@ -72,9 +72,12 @@ export default function ChallengesPage() {
   }, []);
 
   // กรองด่านตามคำค้นหาและหมวดหมู่ที่เลือก (รองรับแม้มีหมวดใหม่ที่ Admin เพิ่มเข้ามา)
-  const dynamicCategories = Array.from(
-    new Set([...CATEGORY_LIST, ...challenges.map((c) => c.category)]),
-  );
+  // แสดงเฉพาะหมวดที่มีด่านอยู่จริง (ให้ตรงกับตัวเลข "หมวด" บนแดชบอร์ด) — เรียงตาม CATEGORY_LIST ก่อน แล้วตามด้วยหมวดอื่น
+  const present = new Set(challenges.map((c) => c.category).filter(Boolean));
+  const dynamicCategories = [
+    ...CATEGORY_LIST.filter((c) => present.has(c)),
+    ...Array.from(present).filter((c) => !CATEGORY_LIST.includes(c)),
+  ];
 
   const filteredChallenges = challenges.filter((c) => {
     const matchCategory =

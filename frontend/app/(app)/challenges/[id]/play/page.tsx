@@ -416,6 +416,8 @@ export default function PlayPage() {
           {/* การ์ด "วิธีเล่นด่านนี้" — เป้าหมาย / เริ่มจาก / flag อยู่ที่ / เครื่องมือ */}
           <MissionCard challengeId={challengeId} />
 
+          {/* ห่อกล่องแล็บ + การ์ดคำใบ้ ให้การ์ดอ้างอิงตำแหน่งจากกล่องแล็บ (ตรงกับปุ่มคำใบ้ในหัวกล่อง) */}
+          <div className="relative">
           <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6 mb-6">
             <div className="flex items-center justify-between gap-2 mb-3">
               <h2 className="text-lg font-bold flex items-center gap-2">
@@ -527,7 +529,7 @@ export default function PlayPage() {
 
           {/* การ์ดคำใบ้: จอแคบ = อยู่ใต้กล่องแล็บ / จอ >= 1250px = แขวนข้างขวาของกล่องแล็บ (ไม่ดันและไม่ทับกล่องแล็บ) */}
           {showHintPanel && hintState && (
-            <aside className="mb-6 w-full min-[1250px]:absolute min-[1250px]:left-[calc(920px+1.5rem)] min-[1250px]:top-0 min-[1250px]:mb-0 min-[1250px]:w-[240px]">
+            <aside className="mb-6 w-full min-[1250px]:absolute min-[1250px]:left-[calc(920px+1.5rem)] min-[1250px]:top-4 min-[1250px]:mb-0 min-[1250px]:w-[240px]">
               <HintPanel
                 state={hintState}
                 busy={hintBusy}
@@ -537,6 +539,7 @@ export default function PlayPage() {
               />
             </aside>
           )}
+          </div>
 
           {/* ส่ง flag */}
           <div className="bg-[#31302E] text-[#F2F4F1] rounded-2xl p-6">
