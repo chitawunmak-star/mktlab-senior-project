@@ -226,30 +226,50 @@ def route_prelab_verify(cid):
     return prelab.verify(cid)
 
 
+# ==========================================================================
+# ระบบแล็บ: 3 route ที่หน้าเล่นด่านเรียก (เริ่มเล่น / ส่ง flag / หยุด)
+#
+# หลักการ: Platform เป็นคนกลางระหว่างหน้าเว็บกับ Lab Manager
+#   - @auth.require_auth เช็ก token ก่อนทุก route (ไม่ได้ login -> 401)
+#   - user_id เอาจาก token เสมอ (request.user) ไม่เชื่อค่าที่หน้าเว็บส่งมา
+#   - คุยกับ Lab Manager ผ่าน lab_client.py ถ้าพัง -> 502
+#   - Platform เป็นที่เดียวที่เขียนแต้มลง MySQL (Lab Manager ไม่รู้จัก database)
+# ==========================================================================
 @app.route("/challenges/<cid>/start", methods=["POST"])
 @auth.require_auth
 def route_start_lab(cid):
-    """สร้าง lab ใหม่ให้ user ที่ login อยู่ แล้วคืนข้อมูลเชื่อมต่อ (ไม่ส่ง flag)"""
+    """ผู้เล่นกด "เริ่มเล่น" -> สร้างห้องใหม่ แล้วคืนข้อมูลสำหรับเข้าห้อง (ไม่ส่ง flag)
+
+    cid มาจาก URL เช่น POST /challenges/sqli-login/start -> cid = "sqli-login"
+    """
+    # เช็กเมนูก่อน: ด่านนี้มีจริงไหม และเปิดให้เล่นหรือยัง (ยังไม่ได้แตะ Lab Manager)
     meta = catalog.get(cid)
     if not meta:
         return jsonify({"error": "ไม่พบ challenge นี้"}), 404
     if not meta.get("available"):
         return jsonify({"error": "challenge นี้ยังไม่เปิดให้เล่น"}), 400
 
+    # user_id มาจาก token ที่ require_auth ตรวจแล้ว ผู้เล่นปลอมเป็นคนอื่นไม่ได้
     user_id = request.user["user_id"]
+
+    # โทรหา Lab Manager ให้สร้างห้อง ถ้าพัง lab_client จะขว้าง LabError มา -> ตอบ 502
     try:
         lab = lab_client.start_lab(cid, user_id)
     except lab_client.LabError as e:
         # 502 = Platform ติดต่อ Lab Manager แล้วมีปัญหา
         return jsonify({"error": str(e)}), 502
 
+    # หยิบพอร์ตที่ Docker สุ่มให้ (ด่านที่ไม่มีหน้าเว็บ web_port จะเป็น None)
     ports = lab.get("ports", {})
     web_port = ports.get("web")
     term_port = ports.get("term")
     # host ตอน dev คือ localhost (ตอนขึ้น server จริงค่อยเปลี่ยนเป็นโดเมน)
     host = os.environ.get("LAB_PUBLIC_HOST", "localhost")
 
-    # *** สำคัญ: ไม่ส่ง flag กลับไปที่ frontend เด็ดขาด ***
+    # *** สำคัญ: ไม่ส่ง flag กลับไปที่หน้าเว็บเด็ดขาด ***
+    #   lab มี flag อยู่ แต่เราสร้างคำตอบใหม่โดยหยิบเฉพาะช่องที่หน้าเว็บต้องใช้
+    #   ไม่มีบรรทัดไหนหยิบ lab["flag"] -> flag ไม่ไปถึงเบราว์เซอร์ (กด F12 ก็ไม่เห็น)
+    #   web_url / term_url = ที่อยู่ที่หน้าเว็บเอาไปใส่ iframe เพื่อต่อตรงเข้าห้อง
     return jsonify({
         "challenge_id": cid,
         "container_id": lab.get("container_id"),
@@ -265,29 +285,33 @@ def route_start_lab(cid):
 @app.route("/challenges/<cid>/submit-flag", methods=["POST"])
 @auth.require_auth
 def route_submit_flag(cid):
-    """ตรวจ flag ที่ user ส่งมา ถ้าถูก -> บันทึกว่าแก้ challenge นี้สำเร็จ"""
+    """ผู้เล่นกด "ส่ง flag" -> ให้ Lab Manager ตรวจ ถ้าถูกบันทึกแต้มลง MySQL"""
     meta = catalog.get(cid)
     if not meta:
         return jsonify({"error": "ไม่พบ challenge นี้"}), 404
 
+    # เปิดข้อมูลที่หน้าเว็บส่งมา: เลขห้อง + flag ที่ผู้เล่นพิมพ์ (ขาดอันไหน -> 400)
     body = request.get_json(silent=True) or {}
     container_id = (body.get("container_id") or "").strip()
     flag = (body.get("flag") or "").strip()
     if not container_id or not flag:
         return jsonify({"error": "ต้องส่ง container_id และ flag"}), 400
 
+    # Platform ไม่รู้เฉลย ต้องถาม Lab Manager ซึ่งเทียบกับป้าย flag ของห้อง
     try:
         correct = lab_client.verify_flag(container_id, flag)
     except lab_client.LabError as e:
         return jsonify({"error": str(e)}), 502
 
+    # ผิด -> ตอบรหัส 200 (คำขอสำเร็จ แค่คำตอบผิด) หน้าเว็บอ่านช่อง correct เอง
     if not correct:
         return jsonify({"correct": False, "message": "flag ไม่ถูกต้อง ลองใหม่"}), 200
 
     # flag ถูก -> บันทึก solve + แต้มที่ได้ (100 - 10 x จำนวนคำใบ้ที่ขอ)
     # ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม เก็บแต้ม+เวลาของครั้งแรกไว้
     user_id = request.user["user_id"]
-    earned = hints.earned_for(cid, user_id)
+    earned = hints.earned_for(cid, user_id)     # 100 - 10 x จำนวนคำใบ้ที่ขอ (ดู hints.py)
+    # %s = ช่องว่างที่ MySQL เติมค่าให้เอง (ไม่ต่อข้อความเอง จึงกัน SQL injection)
     db.execute(
         "INSERT INTO challenge_solves (user_id, challenge_id, earned_points) VALUES (%s, %s, %s) "
         "ON DUPLICATE KEY UPDATE solved_at = solved_at",
@@ -317,7 +341,11 @@ def route_hints_next(cid):
 @app.route("/labs/<container_id>/stop", methods=["POST"])
 @auth.require_auth
 def route_stop_lab(container_id):
-    """หยุด + ลบ lab (ตอน user กดจบ หรือออกจากหน้า play)"""
+    """ผู้เล่นกด "หยุด" -> สั่ง Lab Manager ลบห้อง
+
+    container_id มาจาก URL เช่น POST /labs/a1b2c3d4e5f6/stop
+    หมายเหตุ: ไม่ได้เช็กว่าห้องนี้เป็นของคนที่กด (ข้อจำกัดที่รู้อยู่ ดูเอกสารประกอบ)
+    """
     try:
         lab_client.stop_lab(container_id)
     except lab_client.LabError as e:

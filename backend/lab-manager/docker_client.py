@@ -1,18 +1,26 @@
 """
-docker_client.py — ชั้นที่ห่อ (wrap) การคุย Docker Engine API ไว้ในที่เดียว
+docker_client.py — ไฟล์เดียวในระบบที่สั่ง Docker โดยตรง (กล่อง ③ Lab Manager)
 
-ทำไมต้องมีไฟล์นี้แยก:
-  - เราอยากให้โค้ดส่วนอื่น (API, Flask ฯลฯ) เรียกใช้ง่ายๆ เช่น
-      mgr.start_lab("sqli-login", user_id="u123")
-    โดยไม่ต้องรู้รายละเอียดยิบย่อยของ Docker ว่าต้องตั้ง flag/ports/limits ยังไง
-  - ถ้าวันหน้าอยากเปลี่ยนจาก docker-py ไปเป็นอย่างอื่น ก็แก้แค่ไฟล์นี้ไฟล์เดียว
+หน้าที่: สร้างห้อง / ตรวจ flag / ลบห้อง / เก็บกวาดห้องที่หมดเวลา
+  api.py เป็นคนรับคำสั่งจาก Platform ทาง HTTP แล้วมาเรียกฟังก์ชันในไฟล์นี้อีกที
 
-ความปลอดภัยที่ฝังไว้ตั้งแต่ชั้นนี้ (สำคัญมากสำหรับโปรเจคด้านความปลอดภัย):
-  - ทุก container ที่สร้าง จะถูกจำกัด CPU/RAM เสมอ (กัน 1 คนกิน resource หมดเครื่อง)
-  - ตั้ง network แยก + ปิด inter-container communication (กันคนเจาะ lab ตัวเอง
-    แล้ววิ่งไปโจมตี lab ของคนอื่น หรือ host)
-  - สุ่ม flag ใหม่ต่อ instance (กันคนแชร์ flag กัน)
-  - ตั้ง label ติดไว้ทุก container เพื่อให้ตามเก็บกวาด (cleanup) ได้ภายหลัง
+ทำไมแยกไฟล์นี้ออกมา:
+  ไฟล์อื่นเรียกใช้แค่ manager.start_lab("sqli-login", "7") ก็ได้ห้องเลย
+  ไม่ต้องรู้รายละเอียดของ Docker ว่าต้องตั้ง flag / พอร์ต / ขีดจำกัดยังไง
+
+แผนที่ไฟล์ (เรียงจากบนลงล่าง):
+  ค่าตั้งต้น      LAB_IMAGE, DEV_MODE, CHALLENGE_PROFILES, CHALLENGE_WEB_PORT
+  สร้างห้อง      start_lab (ขั้นที่ 1-6) + ฟังก์ชันย่อยที่ขึ้นต้นด้วย _
+  ลบห้อง        stop_lab
+  ตรวจ flag      verify_flag
+  เก็บกวาด       reap_user_labs, reap_expired
+
+ความปลอดภัยที่ใส่ไว้ตอนสร้างห้องทุกห้อง:
+  - จำกัด RAM / CPU / จำนวน process (คนเดียวทำเครื่องล่มไม่ได้)
+  - network แยกต่อห้อง (เจาะห้องตัวเองได้ ก็ยังมองไม่เห็นห้องคนอื่น)
+  - ตัดสิทธิ์อันตรายของ root ทิ้ง (กันแหกออกจากห้องไปถึงเครื่อง host)
+  - สุ่ม flag ใหม่ทุกห้อง (เอา flag ไปแจกเพื่อนไม่ได้)
+  - แปะป้าย (label) ไว้ทุกห้อง เพื่อจำเจ้าของ / เฉลย / เวลาหมดอายุ และตามเก็บกวาดได้
 """
 
 import os
@@ -158,20 +166,92 @@ class LabManager:
         return True
 
     def _generate_flag(self, challenge_id: str) -> str:
-        """สุ่ม flag ไม่ซ้ำกันต่อ instance เพื่อกันการแชร์เฉลย"""
+        """สุ่ม flag ใหม่ให้ห้องหนึ่งห้อง (ใช้ในขั้นที่ 2 ของ start_lab)
+
+        token_hex(8) = สุ่มเลขฐาน 16 ยาว 16 ตัว เดาไม่ได้
+          (ใช้ secrets ไม่ใช้ random เพราะ secrets ออกแบบมาสำหรับงานความปลอดภัย)
+        ผลลัพธ์เช่น FLAG{sqli-login_9f3c2a7b1e4d8c06}
+          ใน f-string ต้องเขียน {{ และ }} เพื่อให้ได้เครื่องหมาย { } ตัวจริง
+        """
         token = secrets.token_hex(8)
         return f"FLAG{{{challenge_id}_{token}}}"
 
+    # ======================================================================
+    # สร้างห้องแล็บ (start_lab)
+    #
+    # หลักการ: ห้องแล็บ 1 ห้อง = container 1 ตัว ที่สร้างจาก image cyber-range-lab:dev
+    #   ทุกห้องใช้ image เดียวกันหมด สิ่งที่ทำให้แต่ละห้องต่างกันมี 2 อย่าง
+    #     1) ค่าที่ส่งเข้าไปในห้องตอนสร้าง (flag, รหัส SSH, ชื่อด่าน)
+    #     2) ป้าย (label) ที่แปะไว้บนตัวห้อง ใช้จำว่าห้องนี้เป็นของใคร เฉลยคืออะไร หมดเวลาเมื่อไหร่
+    #
+    # ใครเรียก: api.py -> create_lab() ตอน Platform ส่ง POST /labs มา
+    #
+    # วิธีอ่าน: start_lab เขียนเป็นขั้นที่ 1-6 อ่านจากบนลงล่างได้เลย
+    #   รายละเอียดของแต่ละขั้นอยู่ในฟังก์ชันเล็กๆ ข้างล่าง
+    #   (ชื่อขึ้นต้นด้วย _ = ฟังก์ชันที่ใช้กันเองภายในไฟล์นี้)
+    # ======================================================================
     def start_lab(self, challenge_id: str, user_id: str, ttl_seconds: int = 3600):
-        """
-        สร้าง container ใหม่ 1 ตัวสำหรับ user คนหนึ่ง
-        คืนค่าข้อมูลที่ฝั่ง Dashboard ต้องใช้ (container id, port, flag)
+        """สร้างห้องแล็บใหม่ 1 ห้องให้ผู้เล่น 1 คน แล้วคืนข้อมูลห้อง (เลขห้อง, พอร์ต, flag)"""
 
-        ttl_seconds: อายุของ lab (วินาที) default 3600 = 1 ชม.
-                     เก็บเป็น expires_at ใน label ให้ตัว cleanup มาเก็บทีหลัง
+        # ขั้นที่ 1: ลบห้องเก่าของผู้เล่นคนนี้ก่อน
+        #   หลักการ: 1 คนมีได้ 1 ห้อง ถ้ากดเริ่มเล่นหลายด่านติดกัน ห้องเก่าจะไม่ค้างกินเครื่อง
+        #   หาห้องเก่าได้จากป้าย user_id ที่แปะไว้ตอนสร้าง (ดูขั้นที่ 4)
+        self._remove_old_labs_of(user_id)
+
+        # ขั้นที่ 2: เตรียมค่าที่แต่ละห้องไม่ซ้ำกัน
+        #   - flag สุ่มใหม่ทุกห้อง: คนที่แก้ได้จะเอา flag ไปแจกเพื่อนไม่ได้ เพราะของเพื่อนเป็นอีกค่า
+        #   - suffix สุ่ม 6 ตัว ต่อท้ายชื่อ กันชื่อห้อง/ชื่อ network ชนกัน
+        flag = self._generate_flag(challenge_id)
+        ssh_password = self._make_ssh_password()
+        suffix = secrets.token_hex(3)
+        container_name = f"lab_{challenge_id}_{user_id}_{suffix}"
+        net_name = f"labnet_{challenge_id}_{user_id}_{suffix}"
+
+        # ขั้นที่ 3: สร้าง network แยกให้ห้องนี้
+        #   หลักการ: แต่ละห้องอยู่ใน network ของตัวเอง ถ้าผู้เล่นเจาะห้องตัวเองได้
+        #   ก็ยังมองไม่เห็นและโจมตีห้องของคนอื่นไม่ได้
+        network = self._create_network(net_name)
+
+        # ขั้นที่ 4-5 อยู่ใน try เพราะ Docker อาจสร้างไม่สำเร็จ
+        #   (เช่น ยังไม่ได้ build image, เครื่องทรัพยากรไม่พอ)
+        try:
+            # ขั้นที่ 4: สร้างห้อง (เหมือนพิมพ์ docker run เอง แต่ใส่การป้องกันเพิ่ม)
+            container = self._run_container(
+                challenge_id, user_id, container_name, net_name,
+                flag, ssh_password, ttl_seconds,
+            )
+            # ขั้นที่ 5: ถาม Docker ว่าสุ่มได้พอร์ตอะไร (เราไม่ได้กำหนดพอร์ตเอง)
+            ports = self._wait_for_ports(container, challenge_id)
+
+        except APIError as e:
+            # สร้างไม่สำเร็จ:
+            #   - ลบ network ที่เพิ่งสร้างในขั้นที่ 3 ทิ้ง ไม่งั้นจะมี network ขยะค้างทุกครั้งที่พัง
+            #   - แปลงเป็น RuntimeError ให้ api.py จับได้ แล้วตอบ Platform ว่า 500 พร้อมข้อความ
+            self._remove_network_quietly(network)
+            raise RuntimeError(f"ไม่สามารถสร้าง lab ได้: {e}") from e
+
+        # ขั้นที่ 6: ส่งข้อมูลห้องกลับไปให้ api.py -> Platform
+        #   flag ถูกส่งไปด้วย แต่ Platform จะไม่ส่งต่อให้หน้าเว็บ (ดู app.py route_start_lab)
+        return {
+            "container_id": container.id[:12],   # เลขห้อง (12 ตัวแรกของ id เต็ม) หน้าเว็บใช้อ้างถึงห้องนี้
+            "name": container_name,
+            "status": container.status,
+            "ports": ports,                       # เช่น {"web": 49153, "ssh": 49154, "term": 49155}
+            "flag": flag,
+            "ssh_user": "player",                 # user สิทธิ์ต่ำในห้อง (สร้างไว้ใน Dockerfile)
+            "ssh_password": ssh_password,
+            "network": net_name,
+        }
+
+    # ---------- ฟังก์ชันย่อยของ start_lab (เรียงตามขั้นที่ใช้) ----------
+
+    def _remove_old_labs_of(self, user_id: str):
+        """ขั้นที่ 1: ลบห้องเก่าของผู้เล่นคนนี้
+
+        เรียก reap_user_labs() ซึ่งค้นห้องที่มีป้าย user_id ตรงกับคนนี้แล้วลบทิ้ง
+        ถ้าลบไม่สำเร็จแค่พิมพ์เตือน ไม่หยุดการสร้างห้องใหม่
+        (ผู้เล่นยังเล่นได้ ห้องเก่าที่ค้าง ภารโรง reap_expired จะเก็บให้ตอนหมดเวลา)
         """
-        # กันสะสม: ลบ lab เก่าของ user คนนี้ก่อน (1 user มี lab ได้ทีละตัว)
-        # กันกรณีผู้เล่นกด "เริ่มเล่น" ซ้ำหลายด่าน/หลายรอบ แล้ว container ค้างเต็มเครื่อง
         try:
             freed = self.reap_user_labs(user_id)
             if freed:
@@ -179,170 +259,186 @@ class LabManager:
         except Exception as e:
             print(f"[cleanup] เตือน: ลบ lab เก่าของ user ไม่สำเร็จ: {e}")
 
-        flag = self._generate_flag(challenge_id)
+    def _make_ssh_password(self) -> str:
+        """ขั้นที่ 2: รหัสผ่านของ user player (ใช้ login SSH ในด่าน OS)
 
-        # รหัสผ่าน SSH: โหมด dev ใช้รหัสฟิกซ์ (ทดสอบง่าย), โหมดจริงสุ่มต่อ instance
+        โหมด dev  = player123 ทุกห้อง (ทดสอบง่าย ไม่ต้องดูรหัสทุกครั้ง)
+        โหมดจริง = สุ่มใหม่ทุกห้อง (ผู้เล่นเดารหัสห้องคนอื่นไม่ได้)
+        สลับโหมดด้วย env LAB_DEV_MODE=false ไม่ต้องแก้โค้ด (ดู DEV_MODE ด้านบนไฟล์)
+        """
         if DEV_MODE:
-            ssh_password = DEV_FIXED_PASSWORD
-        else:
-            ssh_password = secrets.token_urlsafe(9)
+            return DEV_FIXED_PASSWORD
+        return secrets.token_urlsafe(9)
 
-        # เลือก security profile ตามชนิดของ challenge
-        profile = CHALLENGE_PROFILES.get(challenge_id, CHALLENGE_PROFILES["default"])
-        # ถ้า challenge นี้ "ไม่" ต้องยกระดับสิทธิ์ ค่อยเปิด no-new-privileges (ปลอดภัยกว่า)
-        # ถ้าเป็น challenge privesc ต้องปิดไว้ ไม่งั้น SUID จะถูกบล็อก เล่นไม่ได้
-        if profile["allow_privesc"]:
-            security_opt = None
-        else:
-            security_opt = ["no-new-privileges:true"]
+    def _create_network(self, net_name: str):
+        """ขั้นที่ 3: สร้าง network แยกของห้องนี้
 
-        # ตั้งชื่อ container ให้สื่อความหมาย + ไม่ซ้ำ ( มี user_id ติดอยู่)
-        suffix = secrets.token_hex(3)
-        container_name = f"lab_{challenge_id}_{user_id}_{suffix}"
+        driver="bridge" = network เสมือนวงเล็กๆ บนเครื่อง มีแค่ห้องนี้อยู่ข้างใน
 
-        # ----- สร้าง network แยกต่อ instance (network isolation) -----
-        # แต่ละ lab อยู่ใน network ของตัวเอง -> มองไม่เห็น lab ของคนอื่น (กัน Lab-to-Lab)
-        #
-        # *** สำคัญ: ไม่ใช้ internal=True ***
-        #   internal=True ตัดการเชื่อมต่อภายนอก "ทั้งหมด" รวมถึง port mapping
-        #   ที่ให้ user เข้าถึง lab ด้วย -> ports จะว่าง เข้า lab ไม่ได้เลย
-        #   เราจึงแยก network (กัน Lab-to-Lab ซึ่งเป็นภัยหลัก) แต่ยังคง port เข้าได้
-        #
-        #   การตัดเน็ตขาออก (Lab-to-Internet) เป็นภัยรอง จัดการทีหลังด้วย
-        #   iptables/firewall ที่ระดับ host ได้โดยไม่กระทบ port เข้า
-        #   (เขียน scope ข้อนี้ลงเล่มได้: "network egress filtering เป็น future work")
-        net_name = f"labnet_{challenge_id}_{user_id}_{suffix}"
-        network = self.client.networks.create(
+        ทำไมไม่ใช้ internal=True (ตัดเน็ตทั้งหมด):
+          มันจะตัดพอร์ตที่ผู้เล่นใช้เข้าห้องไปด้วย ผู้เล่นจะเข้าห้องไม่ได้เลย
+          การตัดเน็ตขาออกจากห้องจึงเป็น future work ทำด้วย firewall ที่เครื่อง host
+        """
+        return self.client.networks.create(
             name=net_name,
             driver="bridge",
-            labels={MANAGED_LABEL: MANAGED_VALUE},  # ติด label ไว้ให้ cleanup เก็บได้
+            labels={MANAGED_LABEL: MANAGED_VALUE},   # ติดป้ายไว้ ให้ฟังก์ชันเก็บกวาดหาเจอ
         )
 
-        try:
-            container = self.client.containers.run(
-                image=LAB_IMAGE,
-                name=container_name,
-                detach=True,  # รันเบื้องหลัง ไม่ block โปรแกรมเรา
-                network=net_name,  # ผูกเข้า network แยกของตัวเอง
+    def _security_options(self, challenge_id: str):
+        """ขั้นที่ 4 (ส่วนหนึ่ง): เลือกว่าจะเปิด no-new-privileges ไหม
 
-                # ----- ส่งค่าเฉพาะ instance เข้าไปใน container -----
-                environment={
-                    "CHALLENGE_FLAG": flag,
-                    "SUID_CHALLENGE_PASSWORD": ssh_password,
-                    # entrypoint.sh ใช้เปิดช่องโหว่ของด่าน OS เฉพาะ container ของด่านนั้น
-                    "CHALLENGE_ID": challenge_id,
-                },
+        no-new-privileges = ห้ามโปรแกรมในห้องได้สิทธิ์เพิ่มขึ้นระหว่างทำงาน
+          เช่น รันไฟล์ SUID หรือใช้ sudo แล้วกลายเป็น root ไม่ได้
 
-                # ----- เปิด port แบบสุ่มบน host -----
-                # ให้ Docker เลือก host port ว่างให้เอง (ค่า None = random)
-                # แล้วเราค่อยไปอ่านว่าได้ port อะไรจริงหลังสร้างเสร็จ
-                #   5000=sqli, 5001=xss, 5002=idor, 22=SSH, 7681=terminal (ttyd)
-                ports=_build_port_bindings(),
-
-                # ----- จำกัดทรัพยากร (กัน resource exhaustion) -----
-                mem_limit="256m",
-                nano_cpus=500_000_000,  # = 0.5 CPU (1 CPU = 1e9 nano)
-                pids_limit=100,         # กัน fork bomb
-
-                # ----- hardening เพิ่มเติม -----
-                # no-new-privileges: เปิด/ปิดตาม challenge profile ด้านบน
-                #   (challenge privesc ต้องปิด ไม่งั้น SUID ถูกบล็อก)
-                security_opt=security_opt,
-
-                # ลด Linux capabilities เพื่อกัน Lab-to-Host (container escape)
-                #   แนวทาง: drop เฉพาะ capability ที่ "อันตราย/ใช้แหกออกจาก container"
-                #   แทนที่จะ drop ALL (ซึ่งทำให้ sshd พังเพราะขาด cap ที่มันต้องใช้
-                #   ตอน privilege separation เช่น SETPCAP, SYS_CHROOT)
-                #
-                #   capability ที่ drop (อันตรายที่สุดสำหรับ cyber range):
-                #   - SYS_ADMIN : "เกือบเท่า root" ใช้ mount/จัดการระบบ -> แหก container
-                #   - SYS_PTRACE: debug/trace process อื่น -> อ่าน memory, inject
-                #   - SYS_MODULE: โหลด kernel module -> คุม kernel ของ host
-                #   - NET_ADMIN : จัดการ network ของ host
-                #   - DAC_READ_SEARCH: ข้ามการเช็คสิทธิ์อ่านไฟล์ -> อ่านไฟล์ host
-                #   ที่เหลือ (รวม SETUID/SETGID/SYS_CHROOT) ยังอยู่ ทำให้ sshd +
-                #   SUID challenge ทำงานได้ปกติ
-                cap_drop=[
-                    "SYS_ADMIN", "SYS_PTRACE", "SYS_MODULE",
-                    "NET_ADMIN", "DAC_READ_SEARCH",
-                ],
-
-                # ----- label ไว้ตามเก็บกวาดภายหลัง + เก็บ state ติดกับ container -----
-                # เก็บ flag และเวลาหมดอายุไว้ใน label เลย ข้อดีคือถ้า API server
-                # restart ก็ยังตรวจ flag / รู้เวลาหมดอายุได้ ไม่ต้องมี database แยก
-                labels={
-                    MANAGED_LABEL: MANAGED_VALUE,
-                    "challenge_id": challenge_id,
-                    "user_id": user_id,
-                    "flag": flag,
-                    "expires_at": str(int(time.time()) + ttl_seconds),
-                    "network_name": net_name,  # เก็บไว้ลบ network ตอน cleanup
-                },
-
-                # ลบ container อัตโนมัติเมื่อมันหยุด (กันขยะค้าง)
-                auto_remove=False,  # ตั้ง False ไว้ก่อนเพื่อ debug ได้ ตอน prod ค่อยพิจารณา
-            )
-
-            # reload เพื่อดึงข้อมูล port ที่ Docker จัดให้จริง
-            # บางเครื่อง (เช่น Docker Desktop บน Windows) port ยังไม่พร้อมทันที
-            # -> ลองอ่านซ้ำทุก 0.5 วิ สูงสุด ~10 วิ จนกว่าจะได้ port terminal
-            ports = {}
-            for _ in range(20):
-                container.reload()
-                ports = self._extract_ports(container, challenge_id)
-                if "term" in ports:
-                    break
-                time.sleep(0.5)
-
-            return {
-                "container_id": container.id[:12],
-                "name": container_name,
-                "status": container.status,
-                "ports": ports,              # เช่น {"web": 49153, "ssh": 49154}
-                "flag": flag,                # Dashboard เก็บไว้ validate ตอน user ส่ง flag มา
-                "ssh_user": "player",        # ชื่อ user สำหรับ login challenge #2
-                "ssh_password": ssh_password,  # รหัสผ่านสุ่มต่อ instance (ใช้ทดสอบ/แสดงให้ผู้เล่น)
-                "network": net_name,           # lab นี้อยู่ใน network แยกของตัวเอง (กัน Lab-to-Lab)
-            }
-
-        except APIError as e:
-            # ถ้าสร้าง container ล้มเหลว ต้องลบ network ที่เพิ่งสร้างไปด้วย
-            # ไม่งั้นจะมี network ขยะค้างทุกครั้งที่ start ล้มเหลว
-            try:
-                network.remove()
-            except Exception:
-                pass
-            # ส่ง error กลับไปให้ชั้น API จัดการต่อ (ไม่ crash ทั้งระบบ)
-            raise RuntimeError(f"ไม่สามารถสร้าง lab ได้: {e}") from e
-
-    def _extract_ports(self, container, challenge_id: str) -> dict:
+        ด่านยกระดับสิทธิ์ (suid-privesc, sudo-misconfig) โจทย์คือให้ผู้เล่นกลายเป็น root
+          ถ้าเปิดไว้จะเล่นไม่ได้ จึงต้องปิด (ดู allow_privesc ใน CHALLENGE_PROFILES)
+        ด่านอื่นทั้งหมดเปิดไว้ (ปลอดภัยกว่า)
         """
-        อ่าน host port ที่ Docker map ให้ แล้วเลือก 'web' ให้ตรงกับ challenge ที่ขอ
-        (image เป็น monolithic มีหลายเว็บคนละ port -> ต้องเลือกให้ถูกตัว)
+        profile = CHALLENGE_PROFILES.get(challenge_id, CHALLENGE_PROFILES["default"])
+        if profile["allow_privesc"]:
+            return None
+        return ["no-new-privileges:true"]
+
+    def _run_container(self, challenge_id, user_id, container_name, net_name,
+                       flag, ssh_password, ttl_seconds):
+        """ขั้นที่ 4: สร้างห้อง
+
+        containers.run(...) ของ Python = คำสั่ง docker run ที่พิมพ์ใน terminal
+        แต่ละบรรทัดข้างล่างเทียบกับตัวเลือกของ docker run ไว้ให้ดู
+        """
+        # เวลาหมดอายุ = เวลาตอนนี้ (วินาทีนับจากปี 1970) + อายุห้อง (ค่าเริ่มต้น 3600 = 1 ชม.)
+        expires_at = int(time.time()) + ttl_seconds
+
+        return self.client.containers.run(
+            image=LAB_IMAGE,          # = cyber-range-lab:dev (image ที่รวมทุกด่านไว้)
+            name=container_name,      # = --name
+            detach=True,              # = -d รันเบื้องหลัง ไม่ต้องรอห้องปิดถึงจะทำงานต่อ
+            network=net_name,         # = --network ใส่ห้องเข้า network แยกจากขั้นที่ 3
+
+            # ค่าที่ส่งเข้าไปในห้อง (= -e) จะกลายเป็น environment variable ข้างในห้อง
+            #   entrypoint.sh อ่านค่าพวกนี้ตอนห้องเริ่ม:
+            #     CHALLENGE_FLAG          -> เขียนลง /root/flag.txt (เว็บด่านก็อ่านค่านี้ไปแสดง)
+            #     SUID_CHALLENGE_PASSWORD -> ตั้งเป็นรหัสของ user player
+            #     CHALLENGE_ID            -> เปิดช่องโหว่ OS เฉพาะด่านนั้น (กฎ sudo, SUID)
+            environment={
+                "CHALLENGE_FLAG": flag,
+                "SUID_CHALLENGE_PASSWORD": ssh_password,
+                "CHALLENGE_ID": challenge_id,
+            },
+
+            # เปิดพอร์ต (= -p) แต่ไม่กำหนดเลขเอง
+            #   _build_port_bindings() คืนค่าแบบ {"5000/tcp": None, "22/tcp": None, ...}
+            #   None = ให้ Docker เลือกพอร์ตว่างบนเครื่องให้เอง
+            #   หลักการ: พอร์ตหนึ่งบนเครื่องใช้ได้ทีละห้อง ถ้ากำหนดตายตัว ห้องที่สองจะสร้างไม่ได้
+            ports=_build_port_bindings(),
+
+            # จำกัดทรัพยากร: ผู้เล่นคนเดียวทำเครื่องล่มไม่ได้ ห้องอื่นยังเล่นได้ปกติ
+            mem_limit="256m",           # RAM ไม่เกิน 256 MB
+            nano_cpus=500_000_000,      # CPU ครึ่งคอร์ (1 คอร์ = 1,000,000,000)
+            pids_limit=100,             # process ไม่เกิน 100 ตัว กัน fork bomb (โปรแกรมแตกตัวเองจนเครื่องค้าง)
+
+            # ลดสิทธิ์: กันผู้เล่นแหกออกจากห้องไปถึงเครื่อง host
+            security_opt=self._security_options(challenge_id),
+
+            # capability = สิทธิ์ย่อยๆ ที่แบ่งมาจากสิทธิ์ root ใน Linux
+            #   ตัดทิ้งเฉพาะ 5 ตัวที่ใช้แหกออกจาก container ได้
+            #   ไม่ตัดหมด (drop ALL) เพราะ sshd และด่าน SUID ยังต้องใช้บางตัว
+            cap_drop=[
+                "SYS_ADMIN",        # mount/จัดการระบบ เกือบเท่า root
+                "SYS_PTRACE",       # แอบดูและแก้หน่วยความจำของ process อื่น
+                "SYS_MODULE",       # โหลดโมดูลเข้า kernel ของเครื่อง host
+                "NET_ADMIN",        # แก้การตั้งค่า network
+                "DAC_READ_SEARCH",  # อ่านไฟล์โดยข้ามการเช็กสิทธิ์
+            ],
+
+            # ป้ายแปะบนห้อง = สมุดจดของ Lab Manager
+            #   หลักการ: Lab Manager ไม่มี database ทุกอย่างที่ต้องจำเกี่ยวกับห้อง จดไว้บนห้องเอง
+            #   ข้อดี: Lab Manager ดับแล้วเปิดใหม่ ห้องยังอยู่ (Docker ดูแล) ป้ายยังครบ ตรวจ flag ต่อได้ทันที
+            labels={
+                MANAGED_LABEL: MANAGED_VALUE,    # บอกว่าห้องนี้เป็นของระบบเรา ไม่ใช่ container อื่นในเครื่อง
+                "challenge_id": challenge_id,    # ห้องนี้เป็นด่านอะไร (list_labs ใช้แสดง)
+                "user_id": user_id,              # ของใคร (ขั้นที่ 1 ใช้หาห้องเก่าของคนนี้)
+                "flag": flag,                    # กระดาษเฉลย (verify_flag ใช้ตรวจ) ผู้เล่นในห้องมองไม่เห็นป้าย
+                "expires_at": str(expires_at),   # หมดเวลาเมื่อไหร่ (ภารโรง reap_expired ใช้)
+                "network_name": net_name,        # network คู่กัน (ใช้ลบ network ตอนลบห้อง)
+            },
+
+            # False = ห้องที่หยุดหรือพังยังไม่หายทันที เปิดดู log หาสาเหตุได้
+            #   ภารโรง reap_expired จะเก็บห้องสถานะ exited/dead ให้ทีหลัง
+            auto_remove=False,
+        )
+
+    def _wait_for_ports(self, container, challenge_id: str) -> dict:
+        """ขั้นที่ 5: ถาม Docker ว่าห้องนี้ได้พอร์ตอะไร
+
+        หลักการ: Docker เลือกพอร์ตให้หลังห้องเริ่มทำงาน ข้อมูลใน container ที่ถืออยู่
+          ยังเป็นของเก่า ต้องเรียก reload() เพื่อดึงข้อมูลล่าสุดจาก Docker
+        บางเครื่อง (Docker Desktop บน Windows) ตอบช้า จึงถามซ้ำทุก 0.5 วินาที
+          สูงสุด 20 ครั้ง (ประมาณ 10 วินาที) จนกว่าจะได้พอร์ตเทอร์มินัล
+        _extract_ports() เลือกเฉพาะพอร์ตที่ผู้เล่นต้องใช้: เว็บของด่านนี้, SSH, เทอร์มินัล
+        """
+        ports = {}
+        for _ in range(20):
+            container.reload()
+            ports = self._extract_ports(container, challenge_id)
+            if "term" in ports:
+                break
+            time.sleep(0.5)
+        return ports
+
+    def _remove_network_quietly(self, network):
+        """ลบ network ทิ้ง ถ้าลบไม่ได้ก็ปล่อยไป ไม่ให้ error ซ้อน error (ใช้ตอนสร้างห้องพัง)"""
+        try:
+            network.remove()
+        except Exception:
+            pass
+
+    # ======================================================================
+    # อ่านพอร์ตของห้อง (ใช้ในขั้นที่ 5 ของ start_lab)
+    # ======================================================================
+    def _extract_ports(self, container, challenge_id: str) -> dict:
+        """เลือกเฉพาะพอร์ตที่ผู้เล่นต้องใช้ จากพอร์ตทั้งหมดที่ Docker สุ่มให้
+
+        หลักการ: ทุกห้องเปิดพอร์ตเว็บของทุกด่าน (5000-5007) + 22 + 7681
+          แต่ผู้เล่นต้องการแค่เว็บของด่านที่ตัวเองกดเล่น
+          จึงดูจาก CHALLENGE_WEB_PORT ว่าด่านนี้ใช้พอร์ตในห้องเลขอะไร แล้วหยิบเฉพาะตัวนั้น
+
+        ข้อมูลจาก Docker หน้าตาแบบนี้:
+          {"5000/tcp": [{"HostPort": "49153"}], "22/tcp": [{"HostPort": "49154"}], ...}
+          ซ้าย = พอร์ตในห้อง, HostPort = พอร์ตบนเครื่องที่ Docker สุ่มให้
+
+        คืนค่าแบบ {"web": 49153, "ssh": 49154, "term": 49155}
+          ด่านที่ไม่มีหน้าเว็บ (เช่น suid-privesc) จะไม่มี "web"
         """
         port_map = container.attrs["NetworkSettings"]["Ports"]
 
+        # ฟังก์ชันช่วย: ส่งพอร์ตในห้องเข้าไป ได้พอร์ตบนเครื่องกลับมา (ยังไม่ได้พอร์ต = None)
         def host_of(key):
             entry = port_map.get(key)
             return int(entry[0]["HostPort"]) if entry else None
 
         result = {}
-        # web port ของ challenge นี้ (challenge ที่ไม่มีเว็บ เช่น suid -> ไม่ใส่ key web)
+        # พอร์ตเว็บของด่านนี้ (ด่านที่ไม่มีเว็บ .get() จะได้ None แล้วข้ามไป)
         web_internal = CHALLENGE_WEB_PORT.get(challenge_id)
         if web_internal:
             wp = host_of(f"{web_internal}/tcp")
             if wp:
                 result["web"] = wp
-        ssh = host_of("22/tcp")
+        ssh = host_of("22/tcp")          # SSH สำหรับด่าน OS
         if ssh:
             result["ssh"] = ssh
-        term = host_of("7681/tcp")
+        term = host_of("7681/tcp")       # ttyd = เทอร์มินัลบนหน้าเว็บ
         if term:
             result["term"] = term
         return result
 
     def _remove_network(self, net_name: str):
-        """ลบ network ตามชื่อ (เงียบๆ ถ้าไม่เจอ หรือยังมีคนใช้อยู่)"""
+        """ลบ network ตามชื่อ (ชื่ออ่านมาจากป้าย network_name ของห้อง)
+
+        ถ้าหาไม่เจอ (ลบไปแล้ว) หรือยังมีห้องใช้อยู่ (ลบไม่ได้) ก็ปล่อยไปเงียบๆ
+        เพราะเป็นงานเก็บกวาด ไม่ควรทำให้งานหลักพัง
+        """
         if not net_name:
             return
         try:
@@ -350,22 +446,41 @@ class LabManager:
         except (NotFound, APIError):
             pass
 
+    # ======================================================================
+    # ลบห้องตอนผู้เล่นกด "หยุด"
+    #   ใครเรียก: api.py -> delete_lab() ตอน Platform ส่ง DELETE /labs/<id> มา
+    # ======================================================================
     def stop_lab(self, container_id: str):
-        """หยุดและลบ container ของ user + ลบ network ที่คู่กัน"""
+        """หยุดและลบห้อง แล้วลบ network ที่คู่กัน
+
+        ลำดับสำคัญ: ต้องลบห้องก่อน แล้วค่อยลบ network
+          เพราะ network ที่ยังมีห้องต่ออยู่ Docker ไม่ยอมให้ลบ
+
+        ถ้าหาห้องไม่เจอ (หมดเวลาไปแล้ว หรือกดหยุดซ้ำ) ตอบ already_gone ไม่ถือว่า error
+          ผลคือกดหยุดกี่ครั้งก็ปลอดภัย
+
+        หมายเหตุ: ฟังก์ชันนี้ไม่ได้เช็กป้าย user_id ว่าห้องเป็นของคนที่สั่งหยุดหรือไม่
+          (ข้อจำกัดที่รู้อยู่ ดูเอกสารประกอบ)
+        """
         try:
             container = self.client.containers.get(container_id)
-            net_name = container.labels.get("network_name")
-            container.stop(timeout=5)
-            container.remove(force=True)
-            # ลบ network หลังลบ container (network ที่ยังมี container ใช้อยู่ ลบไม่ได้)
-            self._remove_network(net_name)
+            net_name = container.labels.get("network_name")   # อ่านป้ายไว้ก่อน ห้องหายแล้วจะอ่านไม่ได้
+            container.stop(timeout=5)       # ขอให้หยุดดีๆ รอได้ 5 วินาที เกินนั้นบังคับหยุด
+            container.remove(force=True)    # ลบห้องทิ้ง
+            self._remove_network(net_name)  # ลบ network หลังลบห้อง
             return {"status": "stopped", "container_id": container_id}
         except NotFound:
-            # ไม่เจอก็ถือว่าถูกลบไปแล้ว ไม่ต้อง error
             return {"status": "already_gone", "container_id": container_id}
 
+    # ======================================================================
+    # ดูห้องทั้งหมด / ลบห้องทั้งหมด (ใช้ตอนดูแลระบบ)
+    # ======================================================================
     def list_labs(self):
-        """ดู container ของเราทั้งหมดที่กำลังรันอยู่ (ใช้ monitoring/cleanup)"""
+        """ดูห้องของระบบเราที่กำลังรันอยู่ทั้งหมด
+
+        หลักการ: ค้นด้วยป้าย managed_by=cyber-range-lab
+          จะได้เฉพาะห้องที่ระบบเราสร้าง ไม่ปน container อื่นในเครื่อง (เช่น MySQL)
+        """
         containers = self.client.containers.list(
             filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"}
         )
@@ -381,7 +496,10 @@ class LabManager:
         ]
 
     def cleanup_all(self):
-        """ลบ container + network ของเราทั้งหมด (ใช้ตอน dev หรือ reset ระบบ)"""
+        """ลบห้องและ network ของระบบเราทั้งหมด (ใช้ตอน dev หรือ reset ระบบ)
+
+        all=True = รวมห้องที่หยุดไปแล้วด้วย (ปกติ list() เห็นแค่ห้องที่กำลังรัน)
+        """
         containers = self.client.containers.list(
             all=True,
             filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"},
@@ -393,7 +511,7 @@ class LabManager:
             self._remove_network(net_name)
             removed.append(c.name)
 
-        # กวาด network ที่อาจค้าง (เช่นจาก start ที่ล้มเหลว) ด้วย label ของเรา
+        # กวาด network ที่ค้างโดยไม่มีห้อง (เช่น จากการสร้างห้องที่พังกลางทาง)
         for net in self.client.networks.list(
             filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"}
         ):
@@ -404,30 +522,48 @@ class LabManager:
 
         return {"removed": removed, "count": len(removed)}
 
+    # ======================================================================
+    # ตรวจ flag ตอนผู้เล่นกด "ส่ง flag"
+    #   ใครเรียก: api.py -> verify_flag() ตอน Platform ส่ง POST /labs/<id>/verify มา
+    # ======================================================================
     def verify_flag(self, container_id: str, submitted_flag: str):
-        """
-        ตรวจว่า flag ที่ user ส่งมา ตรงกับ flag ของ container นั้นไหม
-        อ่าน flag จริงจาก label ของ container (ไม่ต้องมี database แยก)
+        """เทียบ flag ที่ผู้เล่นส่งมา กับเฉลยบนป้าย flag ของห้อง
 
-        ใช้ secrets.compare_digest เพื่อเทียบแบบ constant-time
-        ป้องกัน timing attack (ความปลอดภัยพื้นฐานของระบบตรวจ flag)
+        หลักการ: เฉลยถูกแปะเป็นป้ายตั้งแต่ตอนสร้างห้อง (start_lab ขั้นที่ 4)
+          ไม่ได้เก็บใน database และผู้เล่นที่อยู่ในห้องมองไม่เห็นป้าย
+
+        ทำไมใช้ secrets.compare_digest แทน ==
+          == จะหยุดเทียบทันทีที่เจอตัวอักษรแรกที่ไม่ตรง
+          คนร้ายจับเวลาที่ระบบใช้ตอบ แล้วเดา flag ทีละตัวได้ (เรียกว่า timing attack)
+          compare_digest ใช้เวลาเท่ากันเสมอ ไม่ว่าจะผิดตั้งแต่ตัวแรกหรือตัวสุดท้าย
+
+        หมายเหตุ: เทียบกับป้าย flag อย่างเดียว ไม่ได้เทียบป้าย challenge_id / user_id
+          (ข้อจำกัดที่รู้อยู่ ดูเอกสารประกอบ)
         """
+        # หาห้อง ถ้าไม่เจอแปลว่าหมดเวลาหรือถูกลบไปแล้ว -> ตอบว่าไม่ถูก
         try:
             container = self.client.containers.get(container_id)
         except NotFound:
             return {"correct": False, "reason": "lab นี้ไม่มีอยู่แล้ว (อาจหมดเวลา)"}
 
+        # อ่านเฉลยจากป้าย แล้วเทียบ (.strip() ตัดช่องว่าง/ขึ้นบรรทัดหัวท้ายทิ้ง กันพิมพ์เกินมา)
         real_flag = container.labels.get("flag", "")
         is_correct = secrets.compare_digest(
             real_flag.strip(), submitted_flag.strip()
         )
         return {"correct": is_correct}
 
+    # ======================================================================
+    # เก็บกวาด 2 แบบ
+    #   reap_user_labs = ลบห้องเก่าของคนหนึ่ง (start_lab ขั้นที่ 1 เรียก)
+    #   reap_expired   = ภารโรง ลบห้องหมดเวลา/พัง (api.py เรียกทุก 60 วินาที)
+    # ======================================================================
     def reap_user_labs(self, user_id: str) -> int:
-        """
-        ลบ lab เก่าทั้งหมดของ user คนหนึ่ง (เรียกก่อนสร้าง lab ใหม่)
-        ทำให้ 1 user มี lab ได้ทีละตัว กัน container ค้างสะสมต่อคน
-        คืนจำนวน container ที่ลบไป
+        """ลบห้องทั้งหมดของผู้เล่นคนหนึ่ง คืนจำนวนห้องที่ลบไป
+
+        หลักการ: ค้นด้วยป้าย 2 ใบพร้อมกัน คือ managed_by=cyber-range-lab และ user_id=<คนนี้>
+          Docker คืนเฉพาะห้องที่มีป้ายครบทั้ง 2 ใบ
+        ทำให้ 1 คนมีห้องได้ทีละห้อง ห้องไม่ค้างสะสมจนเครื่องเต็ม
         """
         if not user_id:
             return 0
@@ -439,30 +575,32 @@ class LabManager:
         for c in containers:
             try:
                 net_name = c.labels.get("network_name")
-                c.remove(force=True)
+                c.remove(force=True)              # force=True = ลบได้แม้ห้องยังรันอยู่
                 self._remove_network(net_name)
                 removed += 1
             except (NotFound, APIError):
-                pass
+                pass                              # ลบห้องไหนไม่ได้ก็ข้ามไปห้องถัดไป
         return removed
 
     def reap_expired(self):
-        """
-        เก็บกวาด container ที่ควรลบ:
-          1) หมดอายุแล้ว (เลย expires_at) — timeout อัตโนมัติ lab ที่ลืมปิด
-          2) crash/หยุดไปแล้ว (status = exited/dead) — เศษที่ค้างจาก container ที่พัง
-        ตั้งใจให้ API server เรียกเป็นระยะ (background thread)
+        """ภารโรง: ลบห้องที่ควรลบ 2 แบบ
+
+          1) หมดเวลาแล้ว: เวลาตอนนี้เลยป้าย expires_at (ผู้เล่นลืมกดหยุด / ปิดเบราว์เซอร์ไปเลย)
+          2) พังหรือหยุดไปเอง: สถานะ exited หรือ dead (เช่น entrypoint.sh พังกลางทาง)
+
+        ใครเรียก: thread ภารโรงใน api.py เรียกทุก 60 วินาที
+          ห้องจึงหายช่วง 60-61 นาทีหลังสร้าง ไม่ใช่ 60 นาทีพอดี
         """
         now = int(time.time())
         containers = self.client.containers.list(
-            all=True,
+            all=True,     # ต้องรวมห้องที่หยุดแล้ว ไม่งั้นจะไม่เห็นห้องที่พัง
             filters={"label": f"{MANAGED_LABEL}={MANAGED_VALUE}"},
         )
         reaped = []
         for c in containers:
             expires_at = c.labels.get("expires_at")
-            is_expired = bool(expires_at) and now >= int(expires_at)
-            is_dead = c.status in ("exited", "dead")   # container ที่หยุด/พังไปแล้ว
+            is_expired = bool(expires_at) and now >= int(expires_at)   # เลยเวลาหรือยัง
+            is_dead = c.status in ("exited", "dead")                   # หยุด/พังไปแล้วหรือยัง
             if is_expired or is_dead:
                 try:
                     net_name = c.labels.get("network_name")
