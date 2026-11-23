@@ -11,8 +11,8 @@ import { clearToken, isAdmin, getUser } from "@/lib/api";
 
 const NAV_LINKS = [
   { href: "/dashboard", label: "Dashboard" },
-  { href: "/challenges", label: "Challenges" },
   { href: "/learning-path", label: "Learning Path" },
+  { href: "/challenges", label: "Challenges" },
   { href: "/handbook", label: "Handbook" },
 ];
 
