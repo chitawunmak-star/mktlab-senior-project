@@ -321,8 +321,8 @@ class LabManager:
             #     CHALLENGE_FLAG          -> เขียนลง /root/flag.txt (เว็บด่านก็อ่านค่านี้ไปแสดง)
             #     SUID_CHALLENGE_PASSWORD -> ตั้งเป็นรหัสของ user player
             #     CHALLENGE_ID            -> เปิดช่องโหว่ OS เฉพาะด่านนั้น (กฎ sudo, SUID)
-            environment={
-                "CHALLENGE_FLAG": flag,
+            environment={ #เทียบเท่ากับคำสั่ง docker run -e CHALLENGE_FLAG=FLAG{...}
+                "CHALLENGE_FLAG": flag, 
                 "SUID_CHALLENGE_PASSWORD": ssh_password,
                 "CHALLENGE_ID": challenge_id,
             },
@@ -583,7 +583,7 @@ class LabManager:
         return removed
 
     def reap_expired(self):
-        """ภารโรง: ลบห้องที่ควรลบ 2 แบบ
+        """ ลบห้องที่ควรลบ 2 แบบ
 
           1) หมดเวลาแล้ว: เวลาตอนนี้เลยป้าย expires_at (ผู้เล่นลืมกดหยุด / ปิดเบราว์เซอร์ไปเลย)
           2) พังหรือหยุดไปเอง: สถานะ exited หรือ dead (เช่น entrypoint.sh พังกลางทาง)

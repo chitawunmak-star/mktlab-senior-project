@@ -78,7 +78,7 @@ def upload():
 
     # ---- 1) ต่อสายเข้าระบบ (เขียนไฟล์ + wire) ----
     try:
-        res = scaffold.scaffold_challenge(
+        res = scaffold.scaffold_challenge( //ขียน app.py ลง backend/challenges/<id>/
             cid, port=port, title=title, category=category,
             app_code=app_code, requirements=requirements,
         )

@@ -1142,7 +1142,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     }
     if (!appFile) {
       setErr("แนบไฟล์ app.py ด้วย");
-      return;
+      return; //platform-backend/app.py
     }
     const form = new FormData();
     form.append("id", id.trim().toLowerCase());
