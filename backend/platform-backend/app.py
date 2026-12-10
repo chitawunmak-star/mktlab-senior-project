@@ -1,11 +1,6 @@
-"""
-app.py — Platform Backend (Flask)
-
-จุดเริ่มของ backend ฝั่ง Platform — รวม routes ทั้งหมด
-ตอนนี้มีแค่ auth (register/login/me) ส่วนอื่น (บทเรียน, challenge list,
-สร้าง lab token) จะเพิ่มทีหลัง
-
-รัน: python app.py   ->   http://localhost:8001
+"""app.py — Platform Backend (Flask) รวม routes ทั้งหมด (auth, dashboard, challenges, lessons, admin, lab)
+แต่ละ route ส่วนใหญ่แค่เรียกต่อไปยังโมดูลที่ทำงานจริง (auth.py, lessons.py, dynamic_challenges.py ฯลฯ)
+รัน: python app.py -> http://localhost:8001
 """
 
 import os
@@ -28,17 +23,17 @@ log = setup_logging("platform")
 app = Flask(__name__)
 
 
-# ----- บันทึก log ทุก request (ยกเว้น preflight OPTIONS) -----
 @app.after_request
 def log_request(resp):
+    """บันทึก log ทุก request (ยกเว้น preflight OPTIONS)"""
     if request.method != "OPTIONS":
         log.info("%s %s -> %s", request.method, request.path, resp.status_code)
     return resp
 
 
-# ----- CORS: ให้ frontend (คนละ origin) เรียกได้ -----
 @app.after_request
 def cors(resp):
+    """เปิด CORS ให้ frontend (คนละ origin) เรียกได้"""
     resp.headers["Access-Control-Allow-Origin"] = "*"
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
@@ -50,7 +45,7 @@ def health():
     return jsonify({"status": "ok", "service": "platform-backend"}), 200
 
 
-# ----- Auth routes -----
+# ----- Auth (→ auth.py) -----
 @app.route("/auth/register", methods=["POST"])
 def route_register():
     return auth.register()
@@ -79,24 +74,49 @@ def route_change_password():
     return auth.change_password()
 
 
-# ----- Dashboard -----
+# ----- Dashboard (→ dashboard.py) -----
 @app.route("/dashboard", methods=["GET"])
 @auth.require_auth
 def route_dashboard():
     return dashboard.get_dashboard()
 
 
-# ----- Challenge list (เผื่อหน้า challenges ใช้) -----
+# ----- Challenge list -----
+def _solved_ids_for_token() -> set:
+    """อ่าน token แบบไม่บังคับ: มี token ถูกต้อง -> คืน set ของ challenge_id ที่ user คนนั้นเคยแก้สำเร็จ
+    ไม่มี/ไม่ถูก -> คืน set ว่าง (เปิดดูคลังด่านโดยไม่ login ก็ยังได้ แค่ไม่มีป้าย "ผ่านแล้ว")
+    """
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return set()
+    payload = auth.decode_token(header[7:])
+    if not payload:
+        return set()
+    conn = db.get_conn()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute(
+            "SELECT challenge_id FROM challenge_solves WHERE user_id = %s",
+            (payload["user_id"],),
+        )
+        return {r["challenge_id"] for r in cur.fetchall()}
+    finally:
+        conn.close()
+
+
 @app.route("/challenges", methods=["GET"])
 def route_challenges():
-    """รายการ challenge ทั้งหมด (เมตาดาต้าจากแคตตาล็อก)"""
-    return jsonify({"challenges": catalog.all_challenges()}), 200
+    """รายการด่านทั้งหมด (→ catalog.all_challenges) + เติม solved=true/false ให้แต่ละด่านถ้า login มา"""
+    challenges = catalog.all_challenges()
+    solved = _solved_ids_for_token()
+    for c in challenges:
+        c["solved"] = c["id"] in solved
+    return jsonify({"challenges": challenges}), 200
 
 
 @app.route("/challenges/<cid>/cover", methods=["GET"])
 def route_challenge_cover(cid):
-    """รูปปกการ์ดด่าน (public — ใช้ใน <img> ซึ่งแนบ token ไม่ได้)
-    URL มี ?v=<เวอร์ชัน> เปลี่ยนทุกครั้งที่เปลี่ยนรูป จึงให้เบราว์เซอร์ cache ได้นาน"""
+    """รูปปกการ์ดด่าน (public — <img> แนบ token ไม่ได้); ?v=<เวอร์ชัน> ทำให้ cache ได้นาน → catalog.get_cover"""
     found = catalog.get_cover(cid)
     if not found:
         return jsonify({"error": "ด่านนี้ไม่มีรูปปก"}), 404
@@ -107,14 +127,14 @@ def route_challenge_cover(cid):
     return resp
 
 
-# ----- Lessons (Learning Path) -----
+# ----- Lessons (→ lessons.py) -----
 @app.route("/lessons", methods=["GET"])
 def route_lessons():
     """บทเรียนทั้งหมด (public — หน้า Learning Path ใช้)"""
     return lessons.get_lessons()
 
 
-# ----- Admin: จัดการบทเรียน (ต้องเป็น admin) -----
+# ----- Admin: บทเรียน (ต้องเป็น admin) (→ lessons.py) -----
 @app.route("/admin/lessons", methods=["POST"])
 @auth.require_admin
 def route_admin_create_lesson():
@@ -133,7 +153,7 @@ def route_admin_delete_lesson(lesson_id):
     return lessons.delete_lesson(lesson_id)
 
 
-# ----- Admin: จัดการคลังด่าน (challenges) -----
+# ----- Admin: คลังด่าน (→ challenges_admin.py) -----
 @app.route("/admin/challenges", methods=["GET"])
 @auth.require_admin
 def route_admin_list_challenges():
@@ -169,18 +189,18 @@ def route_admin_reorder_lessons():
 @app.route("/admin/challenges/<cid>/cover", methods=["PUT"])
 @auth.require_admin
 def route_admin_set_cover(cid):
-    """ตั้ง/ลบรูปปกการ์ดด่าน (เก็บใน DB -> ผู้เล่นทุกคนเห็นรูปเดียวกัน)"""
+    """ตั้ง/ลบรูปปกการ์ดด่าน (เก็บใน DB ผู้เล่นทุกคนเห็นเหมือนกัน)"""
     return challenges_admin.set_cover(cid)
 
 
 @app.route("/admin/challenges/<cid>", methods=["DELETE"])
 @auth.require_admin
 def route_admin_delete_challenge(cid):
-    # ลบแบบครบ: ถอดสาย (คืน port) + ลบ DB + reload Lab Manager
+    """ลบด่านแบบครบ: ถอดสาย (คืน port) + ลบ DB + reload Lab Manager → dynamic_challenges.delete_full"""
     return dynamic_challenges.delete_full(cid)
 
 
-# ----- Admin: เพิ่มด่านแบบอัปโหลดสคริปต์ (build เข้า image) -----
+# ----- Admin: เพิ่มด่านแบบอัปโหลดสคริปต์ (→ dynamic_challenges.py) -----
 @app.route("/admin/challenges/upload", methods=["POST"])
 @auth.require_admin
 def route_admin_upload_challenge():
@@ -205,17 +225,11 @@ def route_admin_rollback_challenge(cid):
     return dynamic_challenges.rollback(cid)
 
 
-# ==========================================================================
-# Lab — เริ่มเล่น / ส่ง flag / หยุด lab
-# frontend คุยกับ endpoint พวกนี้ แล้ว Platform ไปเรียก Lab Manager ให้
-# ==========================================================================
-
-
-# ----- Pre-lab gate: คำถามก่อนเข้า lab -----
+# ----- Pre-lab gate: คำถามก่อนเข้า lab (→ prelab.py) -----
 @app.route("/challenges/<cid>/prelab", methods=["GET"])
 @auth.require_auth
 def route_prelab(cid):
-    """สุ่มคำถาม 1 ข้อของด่านนี้ (ไม่ส่งเฉลย) — ถ้าด่านไม่มีคำถามคืน null"""
+    """สุ่มคำถาม 1 ข้อของด่านนี้ (ไม่ส่งเฉลย) — ด่านไม่มีคำถามคืน null"""
     return prelab.get_question(cid)
 
 
@@ -227,49 +241,35 @@ def route_prelab_verify(cid):
 
 
 # ==========================================================================
-# ระบบแล็บ: 3 route ที่หน้าเล่นด่านเรียก (เริ่มเล่น / ส่ง flag / หยุด)
-#
-# หลักการ: Platform เป็นคนกลางระหว่างหน้าเว็บกับ Lab Manager
-#   - @auth.require_auth เช็ก token ก่อนทุก route (ไม่ได้ login -> 401)
-#   - user_id เอาจาก token เสมอ (request.user) ไม่เชื่อค่าที่หน้าเว็บส่งมา
-#   - คุยกับ Lab Manager ผ่าน lab_client.py ถ้าพัง -> 502
-#   - Platform เป็นที่เดียวที่เขียนแต้มลง MySQL (Lab Manager ไม่รู้จัก database)
+# ระบบแล็บ: 3 route ที่หน้าเล่นด่านเรียก (เริ่ม / ส่ง flag / หยุด)
+# Platform เป็นคนกลาง: เช็ก token, เอา user_id จาก token เสมอ, คุย Lab Manager ผ่าน lab_client (พัง -> 502),
+# และเป็นที่เดียวที่เขียนแต้มลง MySQL (Lab Manager ไม่มี database)
 # ==========================================================================
 @app.route("/challenges/<cid>/start", methods=["POST"])
 @auth.require_auth
 def route_start_lab(cid):
-    """ผู้เล่นกด "เริ่มเล่น" -> สร้างห้องใหม่ แล้วคืนข้อมูลสำหรับเข้าห้อง (ไม่ส่ง flag)
-
-    cid มาจาก URL เช่น POST /challenges/sqli-login/start -> cid = "sqli-login"
-    """
-    # เช็กเมนูก่อน: ด่านนี้มีจริงไหม และเปิดให้เล่นหรือยัง (ยังไม่ได้แตะ Lab Manager)
+    """ผู้เล่นกด "เริ่มเล่น" -> สร้างห้องใหม่ คืนข้อมูลเข้าห้อง (ไม่ส่ง flag) → lab_client:start_lab"""
+    # เช็กเมนูก่อน: ด่านมีจริงและเปิดให้เล่นไหม (ยังไม่แตะ Lab Manager)
     meta = catalog.get(cid)
     if not meta:
         return jsonify({"error": "ไม่พบ challenge นี้"}), 404
     if not meta.get("available"):
         return jsonify({"error": "challenge นี้ยังไม่เปิดให้เล่น"}), 400
 
-    # user_id มาจาก token ที่ require_auth ตรวจแล้ว ผู้เล่นปลอมเป็นคนอื่นไม่ได้
-    user_id = request.user["user_id"]
+    user_id = request.user["user_id"]   # เอาจาก token เสมอ ปลอมเป็นคนอื่นไม่ได้
 
-    # โทรหา Lab Manager ให้สร้างห้อง ถ้าพัง lab_client จะขว้าง LabError มา -> ตอบ 502
     try:
         lab = lab_client.start_lab(cid, user_id)
     except lab_client.LabError as e:
-        # 502 = Platform ติดต่อ Lab Manager แล้วมีปัญหา
-        return jsonify({"error": str(e)}), 502
+        return jsonify({"error": str(e)}), 502   # 502 = ติดต่อ Lab Manager แล้วมีปัญหา
 
-    # หยิบพอร์ตที่ Docker สุ่มให้ (ด่านที่ไม่มีหน้าเว็บ web_port จะเป็น None)
     ports = lab.get("ports", {})
     web_port = ports.get("web")
     term_port = ports.get("term")
-    # host ตอน dev คือ localhost (ตอนขึ้น server จริงค่อยเปลี่ยนเป็นโดเมน)
     host = os.environ.get("LAB_PUBLIC_HOST", "localhost")
 
-    # *** สำคัญ: ไม่ส่ง flag กลับไปที่หน้าเว็บเด็ดขาด ***
-    #   lab มี flag อยู่ แต่เราสร้างคำตอบใหม่โดยหยิบเฉพาะช่องที่หน้าเว็บต้องใช้
-    #   ไม่มีบรรทัดไหนหยิบ lab["flag"] -> flag ไม่ไปถึงเบราว์เซอร์ (กด F12 ก็ไม่เห็น)
-    #   web_url / term_url = ที่อยู่ที่หน้าเว็บเอาไปใส่ iframe เพื่อต่อตรงเข้าห้อง
+    # *** ไม่ส่ง flag กลับหน้าเว็บ ***: สร้างคำตอบใหม่โดยหยิบเฉพาะช่องที่หน้าเว็บต้องใช้ (ไม่มีช่อง flag)
+    # web_url/term_url = ที่อยู่ที่หน้าเว็บเอาไปใส่ iframe ต่อตรงเข้าห้อง
     return jsonify({
         "challenge_id": cid,
         "container_id": lab.get("container_id"),
@@ -285,34 +285,29 @@ def route_start_lab(cid):
 @app.route("/challenges/<cid>/submit-flag", methods=["POST"])
 @auth.require_auth
 def route_submit_flag(cid):
-    """ผู้เล่นกด "ส่ง flag" -> ให้ Lab Manager ตรวจ ถ้าถูกบันทึกแต้มลง MySQL"""
+    """ผู้เล่นกด "ส่ง flag" -> ให้ Lab Manager ตรวจ ถ้าถูกบันทึกแต้มลง MySQL → lab_client:verify_flag"""
     meta = catalog.get(cid)
     if not meta:
         return jsonify({"error": "ไม่พบ challenge นี้"}), 404
 
-    # เปิดข้อมูลที่หน้าเว็บส่งมา: เลขห้อง + flag ที่ผู้เล่นพิมพ์ (ขาดอันไหน -> 400)
     body = request.get_json(silent=True) or {}
     container_id = (body.get("container_id") or "").strip()
     flag = (body.get("flag") or "").strip()
     if not container_id or not flag:
         return jsonify({"error": "ต้องส่ง container_id และ flag"}), 400
 
-    # Platform ไม่รู้เฉลย ต้องถาม Lab Manager ซึ่งเทียบกับป้าย flag ของห้อง
     try:
         correct = lab_client.verify_flag(container_id, flag)
     except lab_client.LabError as e:
         return jsonify({"error": str(e)}), 502
 
-    # ผิด -> ตอบรหัส 200 (คำขอสำเร็จ แค่คำตอบผิด) หน้าเว็บอ่านช่อง correct เอง
-    if not correct:
+    if not correct:   # ผิด -> 200 (คำขอสำเร็จ แค่คำตอบผิด)
         return jsonify({"correct": False, "message": "flag ไม่ถูกต้อง ลองใหม่"}), 200
 
-    # flag ถูก -> บันทึก solve + แต้มที่ได้ (100 - 10 x จำนวนคำใบ้ที่ขอ)
-    # ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม เก็บแต้ม+เวลาของครั้งแรกไว้
+    # ถูก -> บันทึก solve + แต้ม; ON DUPLICATE KEY = แก้ซ้ำไม่นับเพิ่ม เก็บของครั้งแรกไว้
     user_id = request.user["user_id"]
-    earned = hints.earned_for(cid, user_id)     # 100 - 10 x จำนวนคำใบ้ที่ขอ (ดู hints.py)
-    # %s = ช่องว่างที่ MySQL เติมค่าให้เอง (ไม่ต่อข้อความเอง จึงกัน SQL injection)
-    db.execute(
+    earned = hints.earned_for(cid, user_id)     # 100 - 10 x จำนวนคำใบ้ที่ขอ
+    db.execute(   # %s = ช่องให้ MySQL เติมค่าเอง (ไม่ต่อข้อความเอง จึงกัน SQL injection)
         "INSERT INTO challenge_solves (user_id, challenge_id, earned_points) VALUES (%s, %s, %s) "
         "ON DUPLICATE KEY UPDATE solved_at = solved_at",
         (user_id, cid, earned),
@@ -320,7 +315,7 @@ def route_submit_flag(cid):
     return jsonify({"correct": True, "points": earned, "message": "ยินดีด้วย! แก้สำเร็จ"}), 200
 
 
-# ----- คำใบ้ (hint) — เผยทีละขั้น, ขอแล้วลดแต้มตอนแก้สำเร็จ -----
+# ----- คำใบ้ (→ hints.py) — เผยทีละขั้น, ขอแล้วลดแต้มตอนแก้สำเร็จ -----
 @app.route("/challenges/<cid>/hints", methods=["GET"])
 @auth.require_auth
 def route_hints_state(cid):
@@ -331,7 +326,7 @@ def route_hints_state(cid):
 @app.route("/challenges/<cid>/hints/next", methods=["POST"])
 @auth.require_auth
 def route_hints_next(cid):
-    """ขอคำใบ้ขั้นถัดไป (คืนคำใบ้ 1 ขั้น)"""
+    """ขอคำใบ้ขั้นถัดไป"""
     r = hints.reveal_next(cid, request.user["user_id"])
     if r is None:
         return jsonify({"error": "ไม่มีคำใบ้เพิ่มแล้ว"}), 400
@@ -341,10 +336,8 @@ def route_hints_next(cid):
 @app.route("/labs/<container_id>/stop", methods=["POST"])
 @auth.require_auth
 def route_stop_lab(container_id):
-    """ผู้เล่นกด "หยุด" -> สั่ง Lab Manager ลบห้อง
-
-    container_id มาจาก URL เช่น POST /labs/a1b2c3d4e5f6/stop
-    หมายเหตุ: ไม่ได้เช็กว่าห้องนี้เป็นของคนที่กด (ข้อจำกัดที่รู้อยู่ ดูเอกสารประกอบ)
+    """ผู้เล่นกด "หยุด" -> สั่ง Lab Manager ลบห้อง → lab_client:stop_lab
+    หมายเหตุ: ไม่เช็กว่าห้องเป็นของคนที่กด (ข้อจำกัดที่รู้อยู่)
     """
     try:
         lab_client.stop_lab(container_id)

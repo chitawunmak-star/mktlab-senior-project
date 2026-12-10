@@ -1,12 +1,6 @@
-"""
-auth.py — ระบบ register / login / JWT ของ Platform
-
-ความปลอดภัยที่ฝังไว้ (เขียนลงเล่มได้):
-  - รหัสผ่านแฮชด้วย bcrypt (salt อัตโนมัติ) ไม่เก็บ plaintext
-  - JWT มีวันหมดอายุ (exp) เซ็นด้วย secret จาก env
-  - error ตอน login ไม่บอกว่า "ไม่มี user" หรือ "รหัสผิด" แยกกัน
-    (กัน user enumeration — ไม่ให้คนเดาว่า email ไหนมีในระบบ)
-  - validate ความยาว/รูปแบบ input ก่อนบันทึก
+"""auth.py — register / login / JWT ของ Platform (เรียกจาก routes ใน app.py)
+ความปลอดภัย: รหัสผ่านแฮช bcrypt, JWT มี exp เซ็นด้วย secret จาก env,
+login ไม่แยก error "ไม่มี user"/"รหัสผิด" (กัน user enumeration)
 """
 
 import os
@@ -28,9 +22,6 @@ JWT_EXPIRE_HOURS = int(os.environ.get("JWT_EXPIRE_HOURS", "12"))
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-# ==========================================================================
-# ฟังก์ชันช่วย
-# ==========================================================================
 def hash_password(plain: str) -> str:
     """แฮชรหัสผ่านด้วย bcrypt (เก็บลง DB เป็น string)"""
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
@@ -65,9 +56,8 @@ def decode_token(token: str):
 
 
 def require_auth(f):
-    """
-    decorator กั้น endpoint ที่ต้อง login
-    frontend ส่ง token มาใน header: Authorization: Bearer <token>
+    """decorator กั้น endpoint ที่ต้อง login (frontend ส่ง header Authorization: Bearer <token>)
+    ไม่มี/ไม่ถูก -> 401; ผ่านแล้วแนบ payload ไว้ที่ request.user
     """
     @wraps(f)
     def wrapper(*args, **kwargs):
@@ -85,10 +75,7 @@ def require_auth(f):
 
 
 def require_admin(f):
-    """
-    decorator กั้น endpoint ที่ต้องเป็น admin เท่านั้น
-    (เช่น เพิ่ม/แก้/ลบบทเรียนในหน้า admin)
-    """
+    """decorator กั้น endpoint ที่ต้องเป็น admin (ไม่ใช่ admin -> 403)"""
     @wraps(f)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
@@ -104,14 +91,9 @@ def require_admin(f):
     return wrapper
 
 
-# ==========================================================================
-# Handlers (เรียกจาก routes ใน app.py)
-# ==========================================================================
+# ---------- Handlers (เรียกจาก routes ใน app.py) ----------
 def register():
-    """
-    POST /auth/register
-    body: {"username", "email", "password"}
-    """
+    """POST /auth/register — body: {username, email, password}"""
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip()
     email = (data.get("email") or "").strip().lower()
@@ -152,10 +134,7 @@ def register():
 
 
 def login():
-    """
-    POST /auth/login
-    body: {"username", "password"}  (จะ login ด้วย username หรือ email ก็ได้)
-    """
+    """POST /auth/login — body: {username, password} (login ด้วย username หรือ email ก็ได้)"""
     data = request.get_json(silent=True) or {}
     identifier = (data.get("username") or "").strip()
     password = data.get("password") or ""
@@ -194,10 +173,7 @@ def login():
 
 
 def me():
-    """
-    GET /auth/me  (ต้องแนบ token)
-    คืนข้อมูล user ปัจจุบัน — ให้ frontend เช็คว่า token ยัง valid ไหม
-    """
+    """GET /auth/me — คืนข้อมูล user ปัจจุบัน (frontend ใช้เช็คว่า token ยัง valid)"""
     uid = request.user["user_id"]
     user = db.query_one(
         "SELECT id, username, email, created_at, last_login_at, is_admin, display_name, avatar "
@@ -216,12 +192,7 @@ def me():
 
 
 def update_profile():
-    """
-    PUT /auth/profile  (ต้องแนบ token)
-    body: {"display_name"?, "avatar"?}  — แก้เฉพาะ field ที่ส่งมา
-    - display_name = ชื่อที่โชว์ (ไม่ใช่ username ที่ใช้ login)
-    - avatar = รูปโปรไฟล์ (data URL ที่ย่อแล้ว) หรือ null = เอารูปออก
-    """
+    """PUT /auth/profile — แก้เฉพาะ field ที่ส่งมา: display_name (ชื่อที่โชว์), avatar (data URL หรือ null=เอาออก)"""
     uid = request.user["user_id"]
     data = request.get_json(silent=True) or {}
 
@@ -258,10 +229,7 @@ def update_profile():
 
 
 def change_password():
-    """
-    POST /auth/change-password  (ต้องแนบ token)
-    body: {"current_password", "new_password"}
-    """
+    """POST /auth/change-password — body: {current_password, new_password}"""
     uid = request.user["user_id"]
     data = request.get_json(silent=True) or {}
     current = data.get("current_password") or ""

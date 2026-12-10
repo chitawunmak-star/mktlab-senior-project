@@ -101,7 +101,7 @@ export default function DashboardPage() {
             Hi, <span className="text-[#FFB020] uppercase">{displayName}</span>
           </div>
           <div className="text-base md:text-lg font-bold text-[#F2F4F1] mt-2">
-            Ready to hack?
+            Ready to heck?
           </div>
         </div>
       </div>

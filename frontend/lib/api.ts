@@ -190,6 +190,7 @@ export type ChallengeMeta = {
   available: boolean;
   cover_version?: string; // เวอร์ชันรูปปกที่ admin อัปโหลด (ว่าง = ใช้รูปเริ่มต้น)
   mission?: Mission | null; // การ์ด "วิธีเล่นด่านนี้" (null = ยังไม่ได้เขียน)
+  solved?: boolean; // true = user คนนี้เคยแก้ด่านนี้สำเร็จแล้ว (backend เติมให้ตอนล็อกอิน)
 };
 
 /** การ์ด "วิธีเล่นด่านนี้" บนหน้า lab — บอกว่าต้องทำอะไร (ไม่บอกว่าทำยังไง = หน้าที่ของคำใบ้) */
@@ -296,9 +297,11 @@ export async function apiDashboard(): Promise<DashboardData> {
   return apiFetch<DashboardData>("/dashboard", { auth: true });
 }
 
-/** GET /challenges — รายการ challenge ทั้งหมด (ไม่ต้อง login) */
+/** GET /challenges — รายการ challenge ทั้งหมด
+ *  แนบ token ไปด้วย (auth: true) เพื่อให้ backend เติม solved=true/false ให้แต่ละด่าน
+ *  (ยังเปิดดูได้โดยไม่ login — แค่จะไม่มีสถานะ "ผ่านแล้ว") */
 export async function apiChallenges(): Promise<{ challenges: ChallengeMeta[] }> {
-  return apiFetch<{ challenges: ChallengeMeta[] }>("/challenges");
+  return apiFetch<{ challenges: ChallengeMeta[] }>("/challenges", { auth: true });
 }
 
 /** POST /challenges/:id/start — เริ่มเล่น (สร้าง lab) คืนข้อมูลเชื่อมต่อ (ต้อง login) */

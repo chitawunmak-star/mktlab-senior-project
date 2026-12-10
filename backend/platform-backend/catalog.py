@@ -1,26 +1,12 @@
-"""
-catalog.py — แคตตาล็อก challenge (คลังด่าน)
-
-เดิมเก็บเป็น list ในไฟล์นี้ ตอนนี้ย้ายไปเก็บใน DB (ตาราง challenges)
-เพื่อให้ admin เพิ่ม/แก้/ลบ ด่านได้จากหน้าเว็บ
-
-ฟังก์ชันหลัก (ส่วนอื่นของ backend เรียกใช้):
-  - all_challenges() : list ด่านทั้งหมด (อ่านจาก DB; ถ้า DB ยังไม่มีตาราง -> ใช้ fallback)
-  - get(id)          : เมตาดาต้าของด่านเดียว (หรือ None)
-  - categories()     : รายชื่อหมวดทั้งหมด (distinct จากคลัง)
-
-หมายเหตุสำคัญ:
-  การตั้ง available=True ใน DB ทำให้ปุ่ม "เริ่มเล่น" โผล่ แต่ด่านจะเล่นได้จริง
-  ก็ต่อเมื่อมีโค้ด lab ในโฟลเดอร์ challenges/<id> + rebuild image แล้วเท่านั้น
-  (Lab Manager มี whitelist ของตัวเอง ถ้า id ไม่มีโค้ด -> start จะ error)
+"""catalog.py — แคตตาล็อกด่าน (อ่านจากตาราง challenges ใน DB; อ่านไม่ได้ใช้ fallback)
+เรียกจาก: app.py, dashboard.py — ฟังก์ชันหลัก all_challenges / get(id) / categories
 """
 
 import json
 
 import db
 
-# ด่านที่ "มีโค้ด lab จริง" ในระบบตอนนี้ (ตรงกับ CHALLENGE_PROFILES ใน lab-manager)
-# ใช้เตือน admin ว่า id ไหนตั้ง available ได้โดยเล่นได้จริง
+# ด่านที่มีโค้ด lab จริง (ตรงกับ CHALLENGE_PROFILES ใน lab-manager) ใช้เตือน admin ว่า id ไหนเล่นได้จริง
 BUILTIN_PLAYABLE = {"sqli-login", "suid-privesc", "stored-xss", "idor-files", "cookie-admin", "source-secret", "sqli-union", "mass-assign", "debug-leak", "sudo-misconfig"}
 
 # หมวดพื้นฐาน (ใช้เป็น fallback ตอนนับหมวดใน dashboard ถ้าคลังว่าง)
@@ -48,8 +34,7 @@ def _row_to_meta(r: dict) -> dict:
         "difficulty": int(r.get("difficulty") or 1),
         "description": r.get("description") or "",
         "available": bool(r.get("available")),
-        # รูปปกการ์ด: ส่งแค่ "เวอร์ชัน" (แฮชสั้น) ไม่ส่งตัวรูป เพื่อให้ list เบา
-        # frontend เอาไปต่อเป็น <img src="/challenges/<id>/cover?v=<version>"> (ว่าง = ใช้รูปเริ่มต้น)
+        # รูปปก: ส่งแค่เวอร์ชัน (แฮชสั้น) ไม่ส่งตัวรูป ให้ list เบา (ว่าง = ใช้รูปเริ่มต้น)
         "cover_version": r.get("cover_version") or "",
         # "วิธีเล่นด่านนี้" (การ์ดภารกิจบนหน้า lab) — None = ยังไม่ได้เขียน
         "mission": parse_mission(r.get("mission")),

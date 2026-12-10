@@ -178,6 +178,15 @@ function autoSlug(): string {
   return "lesson-" + Date.now().toString(36);
 }
 
+// หมวดหลัก (ให้ตรงกับหน้า Challenges) — ใช้เป็นตัวเลือกเริ่มต้นของ dropdown เลือกหมวดบทเรียน
+const LESSON_CATEGORY_LIST = [
+  "SQL Injection",
+  "XSS",
+  "CSRF",
+  "IDOR",
+  "OS / Linux",
+];
+
 function LessonsManager() {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,6 +194,8 @@ function LessonsManager() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  // หมวดที่ด่าน (challenge) ใช้อยู่จริง — เอามาเป็นตัวเลือกหมวดของบทเรียน
+  const [challengeCats, setChallengeCats] = useState<string[]>([]);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -197,6 +208,31 @@ function LessonsManager() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // ดึงหมวดจากด่านทั้งหมด (ให้หมวดบทเรียนเลือกได้ตรงกับหมวดของ challenge)
+  useEffect(() => {
+    apiAdminChallenges()
+      .then((r) => {
+        const cats = Array.from(
+          new Set(r.challenges.map((c) => c.category).filter(Boolean)),
+        );
+        setChallengeCats(cats);
+      })
+      .catch(() => {
+        /* โหลดหมวดไม่ได้ก็ไม่เป็นไร ใช้หมวดหลักไปก่อน */
+      });
+  }, []);
+
+  // รวมตัวเลือกหมวด: หมวดหลัก + หมวดจากด่าน + หมวดเดิมของบทที่กำลังแก้ (กันค่าหาย) — ไม่ซ้ำ
+  const categoryOptions = Array.from(
+    new Set(
+      [
+        ...LESSON_CATEGORY_LIST,
+        ...challengeCats,
+        ...(form?.category ? [form.category] : []),
+      ].filter(Boolean),
+    ),
+  );
 
   // จัดลำดับบทเรียน (ลาก/ลูกศร) -> หน้า Learning Path เรียงตามนี้
   const reorder = useReorder({
@@ -321,6 +357,24 @@ function LessonsManager() {
             placeholder="ชื่อบทเรียน..."
             className="w-full bg-transparent text-[#F2F4F1] text-2xl md:text-3xl font-bold outline-none mb-5 placeholder:text-[#F2F4F1]/30 border-b border-[#4a4843] focus:border-[#0B7A72] pb-2 transition-colors"
           />
+
+          {/* หมวดหมู่ — เลือกจากหมวดเดียวกับด่าน (challenge) ใช้กรองในหน้า Learning Path */}
+          <div className="max-w-[280px] mb-5">
+            <Field label="หมวดหมู่ (category)">
+              <select
+                className={`${inputCls} cursor-pointer`}
+                value={form.category}
+                onChange={(e) => set("category", e.target.value)}
+              >
+                <option value="">— เลือกหมวดหมู่ —</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
 
           {/* รูปปกบทเรียน: อัปโหลดจากเครื่องเท่านั้น (โชว์บนการ์ดในหน้า Learning Path และหัวบทความ) */}
           <div className="bg-[#1C1A16] rounded-xl p-4 mb-5">
@@ -1142,7 +1196,7 @@ function UploadChallengePanel({ onDone }: { onDone: () => void }) {
     }
     if (!appFile) {
       setErr("แนบไฟล์ app.py ด้วย");
-      return; //platform-backend/app.py
+      return;
     }
     const form = new FormData();
     form.append("id", id.trim().toLowerCase());

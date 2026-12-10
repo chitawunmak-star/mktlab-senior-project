@@ -1,13 +1,16 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, ChevronDown } from "lucide-react";
 import { apiLessons, type Lesson } from "@/lib/api";
 import { SVG_ASSETS } from "@/lib/assets";
 import Cardleaning from "@/components/LearningCard";
 import { getLessonCover } from "@/lib/lessonCover";
 import Pagination, { paginate } from "@/components/Pagination";
+import { CATEGORY_CONFIG } from "@/components/ChallengeCard";
 
+// หมวดหลัก (มีสีประจำใน CATEGORY_CONFIG) — ให้ตรงกับหน้า Challenges
+const CATEGORY_LIST = ["SQL Injection", "XSS", "CSRF", "IDOR", "OS / Linux"];
 const PER_PAGE = 8; // การ์ดบทเรียนต่อหน้า (4 คอลัมน์ x 2 แถว)
 
 export default function LearningPathPage() {
@@ -15,14 +18,20 @@ export default function LearningPathPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // ตัวกรองหมวดหมู่ (เหมือนหน้า Challenges)
+  const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const gridTopRef = useRef<HTMLDivElement>(null);
 
-  // หน้าปัจจุบัน — ผูกกับคำค้น: พิมพ์ค้นหาใหม่เมื่อไหร่ กลับไปหน้า 1 เอง
-  const [pageState, setPageState] = useState({ key: searchQuery, page: 1 });
-  const page = pageState.key === searchQuery ? pageState.page : 1;
+  // หน้าปัจจุบัน — ผูกกับคำค้น+หมวด: เปลี่ยนตัวกรองเมื่อไหร่ กลับไปหน้า 1 เอง
+  const filterKey = `${selectedCategory}|${searchQuery}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
 
   function goToPage(p: number) {
-    setPageState({ key: searchQuery, page: p });
+    setPageState({ key: filterKey, page: p });
     gridTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -35,11 +44,37 @@ export default function LearningPathPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filteredLessons = lessons.filter(
-    (l) =>
-      l.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.category.toLowerCase().includes(searchQuery.toLowerCase()),
-  );
+  // ปิด Dropdown เมื่อคลิกนอกกล่อง
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // แสดงเฉพาะหมวดที่มีบทเรียนอยู่จริง — เรียงตาม CATEGORY_LIST ก่อน แล้วตามด้วยหมวดอื่น
+  const present = new Set(lessons.map((l) => l.category).filter(Boolean));
+  const dynamicCategories = [
+    ...CATEGORY_LIST.filter((c) => present.has(c)),
+    ...Array.from(present).filter((c) => !CATEGORY_LIST.includes(c)),
+  ];
+
+  const filteredLessons = lessons.filter((l) => {
+    const matchCategory =
+      selectedCategory === "ALL" || l.category === selectedCategory;
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      l.title.toLowerCase().includes(q) ||
+      l.category.toLowerCase().includes(q);
+    return matchCategory && matchSearch;
+  });
 
   const { pageItems, totalPages, current } = paginate(
     filteredLessons,
@@ -78,17 +113,85 @@ export default function LearningPathPage() {
             </span>
           </h2>
 
-          <div className="flex items-center bg-[#1C1A16] text-[#F2F4F1] rounded-xl px-5 py-3 w-full max-w-[380px] shadow-sm md:mb-1">
-            <span className="text-[#FFB020] font-bold text-xl mr-3 select-none">
-              $
-            </span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder='ค้นหาบทเรียน เช่น "XSS", "OS"..'
-              className="w-full bg-transparent text-xs md:text-sm font-bold text-[#F2F4F1] placeholder:text-[#F2F4F1]/60 outline-none"
-            />
+          {/* กล่องค้นหา + Dropdown หมวดหมู่ */}
+          <div className="flex items-center gap-3 w-full md:w-auto md:mb-1">
+            <div className="flex items-center bg-[#1C1A16] text-[#F2F4F1] rounded-xl px-5 py-3 w-full max-w-[380px] shadow-sm">
+              <span className="text-[#FFB020] font-bold text-xl mr-3 select-none">
+                $
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder='ค้นหาบทเรียน เช่น "XSS", "OS"..'
+                className="w-full bg-transparent text-xs md:text-sm font-bold text-[#F2F4F1] placeholder:text-[#F2F4F1]/60 outline-none"
+              />
+            </div>
+
+            <div className="relative shrink-0" ref={dropdownRef}>
+              <button
+                type="button"
+                onClick={() => setDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center justify-between gap-2 bg-[#1C1A16] text-[#F2F4F1] font-bold text-xs md:text-sm px-4 py-3 rounded-xl min-w-[110px] cursor-pointer shadow-sm transition-colors hover:bg-[#31302E]"
+              >
+                <span className="truncate max-w-[120px]">
+                  {selectedCategory}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 shrink-0 transition-transform ${
+                    dropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {dropdownOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-[#BEBEBE] text-[#1C1A16] rounded-xl p-2 shadow-xl z-30 flex flex-col gap-1 border border-[#31302E]/20">
+                  {selectedCategory !== "ALL" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory("ALL");
+                        setDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2 rounded-lg text-xs font-bold transition-colors hover:bg-[#31302E] hover:text-[#F2F4F1] cursor-pointer"
+                    >
+                      ALL
+                    </button>
+                  )}
+
+                  {dynamicCategories.map((cat) => {
+                    const isSelected = selectedCategory === cat;
+                    const hoverClass =
+                      CATEGORY_CONFIG[cat]?.hoverBg ??
+                      "hover:bg-[#31302E] hover:text-[#F2F4F1]";
+                    const activeClass = isSelected
+                      ? (CATEGORY_CONFIG[cat]?.badgeBg ??
+                        "bg-[#31302E] text-[#F2F4F1]")
+                      : "text-[#1C1A16]";
+
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory(cat);
+                          setDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeClass} ${hoverClass}`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+
+                  {dynamicCategories.length === 0 && (
+                    <div className="px-3.5 py-2 text-xs font-bold text-[#1C1A16]/50">
+                      ยังไม่มีหมวด
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

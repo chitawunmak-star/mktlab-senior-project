@@ -1,12 +1,5 @@
-"""
-lessons.py — จัดการบทเรียน (Learning Path)
-
-  - get_lessons()   : public  — คืนบทเรียนทั้งหมด (หน้า Learning Path ใช้)
-  - create_lesson() : admin    — เพิ่มบทเรียน
-  - update_lesson() : admin    — แก้บทเรียน
-  - delete_lesson() : admin    — ลบบทเรียน
-
-how_steps เก็บใน DB เป็นข้อความ "1 ขั้นตอนต่อ 1 บรรทัด" -> แตกเป็น list ตอนส่งออก
+"""lessons.py — จัดการบทเรียน Learning Path: get_lessons (public) + create/update/delete (admin)
+เรียกจาก app.py; how_steps เก็บเป็นข้อความ 1 ขั้น/บรรทัด แตกเป็น list ตอนส่งออก
 """
 
 import secrets
@@ -22,11 +15,7 @@ def _esc(s: str) -> str:
 
 
 def structured_to_html(row: dict) -> str:
-    """
-    สร้างเนื้อหา HTML จากฟิลด์เก่า (what/why/how_steps/payload/defend)
-    ใช้ตอน backfill บทเรียนเดิมให้มี body และตอน fallback ให้ frontend
-    (รูปแบบตรงกับ editor TipTap: <p>/<h2>/<ol>/<pre><code>)
-    """
+    """สร้าง HTML จากฟิลด์เก่า (what/why/how_steps/payload/defend) ใช้ตอน fallback ให้ frontend (รูปแบบตรงกับ TipTap)"""
     parts: list[str] = []
 
     def para(t: str) -> str:

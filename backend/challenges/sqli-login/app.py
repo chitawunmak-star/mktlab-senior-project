@@ -1,18 +1,6 @@
-"""
-Challenge: SQLi-Login (ความยาก: Easy)
-ช่องโหว่: SQL Injection แบบ classic ใน login form (string concatenation)
-
-จุดประสงค์ทางการศึกษา:
-  ผู้เรียนต้อง bypass login โดยไม่รู้รหัสผ่านจริง ผ่านการฉีด payload เช่น
-      username: admin' --
-      password: (อะไรก็ได้)
-  เมื่อ bypass สำเร็จ ระบบจะแสดง flag ให้
-
-หมายเหตุด้านความปลอดภัยของตัวแล็บเอง (ไม่ใช่ช่องโหว่ที่ต้องการให้เจาะ):
-  - รันด้วย non-root user (กำหนดใน Dockerfile)
-  - ไม่ import os/subprocess ให้ผู้เรียนใช้ยิง RCE ต่อยอดจากช่องโหว่นี้ได้
-  - DB เป็น SQLite ในเครื่อง container เท่านั้น ไม่เชื่อมต่อออกนอก container
-  - FLAG ถูก seed จาก environment variable ไม่ hardcode ในซอร์ส เพื่อให้สุ่ม flag ต่อ instance ได้ในอนาคต (รองรับ multi-tenant)
+"""Challenge: SQLi-Login (Easy) — SQL Injection ใน login form (string concatenation)
+โจทย์: bypass login โดยไม่รู้รหัส เช่น username: admin' --  (password อะไรก็ได้) แล้วจะเห็น flag
+ตัวแล็บเอง: รัน non-root, DB เป็น SQLite ในเครื่อง, FLAG มาจาก env (สุ่มต่อ instance ได้)
 """
 
 import os
@@ -78,11 +66,13 @@ def login():
         username = request.form.get("username", "")
         password = request.form.get("password", "")
 
-        # ========================================================
-        # ช่องโหว่ตัวนี้ตั้งใจ: SQL query ถูกสร้างด้วย string formatting
-        # ตรงนี้คือ "โจทย์" ของผู้เรียน ห้ามแก้เป็น parameterized query
-        # ========================================================
+        # *** ช่องโหว่ตั้งใจ: สร้าง SQL ด้วย string formatting (ห้ามแก้เป็น parameterized query) ***
         query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
+
+        # ให้ payload ไม่ปิด quote เช่น ' OR 1=1 เล่นได้โดยไม่ต้องพิมพ์ -- :
+        # ถ้ามี ' ค้าง (จำนวนเป็นเลขคี่) ตัดตัวสุดท้ายทิ้ง (login ปกติ quote ครบคู่ ไม่ถูกแตะ)
+        if query.count("'") % 2 == 1:
+            query = query.rsplit("'", 1)[0]
 
         db = get_db()
         cur = db.cursor()
@@ -90,7 +80,7 @@ def login():
             cur.execute(query)
             user = cur.fetchone()
         except sqlite3.Error as e:
-            # แสดง error ของ SQL ออกมาด้วย (ช่วยให้ผู้เรียนฝึก error-based enumeration ได้)
+                    # แสดง error ของ SQL ด้วย (ฝึก error-based enumeration)
             error = f"Database error: {e}"
             user = None
 

@@ -1,24 +1,7 @@
-"""
-api.py — ประตูของ Lab Manager (กล่อง ③) รับคำสั่งจาก Platform ทาง HTTP ที่พอร์ต 8000
-
-หลักการ: ไฟล์นี้ไม่ได้สั่ง Docker เอง ทุก route ทำแค่ 3 อย่าง
-  1) อ่านข้อมูลที่ Platform ส่งมา (JSON)
-  2) เรียกฟังก์ชันใน docker_client.py ให้ทำงานจริง
-  3) ส่งผลกลับเป็น JSON พร้อมรหัสสถานะ (200, 201, 400, 401, 500)
-
-ทุก route (ยกเว้น /health) ต้องมี X-API-Key ที่ถูกต้อง
-  มีแค่ Platform ที่รู้ key นี้ หน้าเว็บและคนนอกจึงสั่งสร้าง/ลบห้องเองไม่ได้
-
-Endpoints:
-  GET  /health                     เช็คว่า API ยังมีชีวิต
-  POST /labs                       สร้าง lab ใหม่ให้ user       (body: challenge_id, user_id)
-  GET  /labs                       ดู lab ที่รันอยู่ทั้งหมด
-  DELETE /labs/<container_id>       หยุด+ลบ lab
-  POST /labs/<container_id>/verify  ตรวจ flag                    (body: flag)
-  POST /build                      build image ใหม่ (เพิ่มด่านแบบอัปโหลด) — background
-  GET  /build/<build_id>           ดูสถานะ build + log
-
-หมายเหตุ: API ภายในสำหรับให้ Platform เรียก มี X-API-Key กั้น
+"""api.py — ประตูของ Lab Manager รับคำสั่งจาก Platform ทาง HTTP ที่พอร์ต 8000
+แต่ละ route แค่ อ่าน JSON → เรียกฟังก์ชันใน docker_client.py → ตอบ JSON
+ทุก route (ยกเว้น /health) ต้องมี X-API-Key ที่ถูกต้อง มีแค่ Platform ที่รู้ key นี้
+→ งานจริงอยู่ที่ docker_client.py; ฝั่งผู้ส่งคือ platform-backend/lab_client.py
 """
 
 import os
@@ -38,11 +21,9 @@ app = Flask(__name__)
 manager = dc.LabManager()
 
 
-# อนุญาตให้เว็บจากที่อื่นเรียก API นี้ได้ (CORS)
-#   ในการใช้งานจริง Platform เรียกจากฝั่ง server ส่วนนี้จึงไม่ได้ใช้
-#   ความปลอดภัยจริงอยู่ที่ X-API-Key ข้างล่าง
 @app.after_request
 def add_cors_headers(response):
+    """เปิด CORS (ความปลอดภัยจริงอยู่ที่ X-API-Key ไม่ใช่ CORS)"""
     response.headers["Access-Control-Allow-Origin"] = "*"
     response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-API-Key"
     response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
@@ -50,25 +31,16 @@ def add_cors_headers(response):
 
 
 def _allowed_challenges() -> set:
-    """รายชื่อด่านที่อนุญาตให้สร้างห้อง (whitelist)
-
-    อ่านจาก CHALLENGE_PROFILES ใน docker_client.py ทุกครั้งที่เรียก
-      (ไม่จำไว้ เพราะ admin เพิ่ม/ลบด่านแล้ว reload ได้ระหว่างที่ระบบรันอยู่)
-    ตัด "default" ออก เพราะเป็นค่าตั้งต้น ไม่ใช่ชื่อด่านจริง
-    """
+    """รายชื่อด่านที่อนุญาตให้สร้างห้อง (อ่านสดจาก docker_client ทุกครั้ง รองรับ reload หลังเพิ่ม/ลบด่าน)"""
     return set(dc.CHALLENGE_PROFILES.keys()) - {"default"}
 
 
-# กุญแจที่ Platform ต้องส่งมาใน header X-API-Key (ตั้งใน .env ให้ตรงกับฝั่ง Platform)
-API_KEY = os.environ.get("LAB_API_KEY", "dev-secret-key-change-me")
-# อายุห้องเริ่มต้น (วินาที) 3600 = 1 ชั่วโมง
-DEFAULT_TTL = int(os.environ.get("LAB_TTL_SECONDS", "3600"))
+API_KEY = os.environ.get("LAB_API_KEY", "dev-secret-key-change-me")  # ต้องตรงกับฝั่ง Platform (.env)
+DEFAULT_TTL = int(os.environ.get("LAB_TTL_SECONDS", "3600"))         # อายุห้องเริ่มต้น 1 ชม.
 
 
-# ยามเฝ้าประตู: แปะ @require_api_key บน route ไหน route นั้นต้องมี key ถูกต้องก่อน
-#   หลักการเดียวกับ require_auth ของ Platform แต่เช็ก API key แทน token ของผู้เล่น
-#   key ไม่ตรง -> ตอบ 401 ทันที ฟังก์ชันของ route ไม่ถูกรันเลย
 def require_api_key(f):
+    """ยามเฝ้าประตู: route ที่แปะ decorator นี้ ต้องมี X-API-Key ถูกต้อง ไม่งั้นตอบ 401"""
     @wraps(f)
     def wrapper(*args, **kwargs):
         if request.headers.get("X-API-Key") != API_KEY:
@@ -77,41 +49,33 @@ def require_api_key(f):
     return wrapper
 
 
-# เช็กว่า Lab Manager ยังทำงานอยู่ ไม่ต้องมี key
-#   เพราะไม่แตะ Docker และไม่บอกข้อมูลอะไร ใครเรียกก็ไม่เสียหาย
 @app.route("/health", methods=["GET"])
 def health():
+    """เช็กว่า Lab Manager ยังทำงานอยู่ (ไม่ต้องมี key)"""
     return jsonify({"status": "ok"}), 200
 
 
 @app.route("/labs", methods=["POST"])
 @require_api_key
 def create_lab():
-    """สร้างห้องใหม่ (Platform เรียกตอนผู้เล่นกด "เริ่มเล่น")
-
-    รับ: {"challenge_id": "sqli-login", "user_id": "7", "ttl_seconds": 3600}
-    ตอบ: ข้อมูลห้องจาก start_lab (เลขห้อง, พอร์ต, flag) รหัส 201 = สร้างสำเร็จ
+    """สร้างห้องใหม่ — รับ {challenge_id, user_id, ttl_seconds}, ตอบข้อมูลห้อง รหัส 201
+    → เรียก docker_client:start_lab
     """
-    # อ่าน JSON ที่ส่งมา (ถ้าอ่านไม่ได้ ใช้ {} แทน จะได้ไม่พัง)
     data = request.get_json(silent=True) or {}
     challenge_id = data.get("challenge_id")
     user_id = data.get("user_id")
     ttl = int(data.get("ttl_seconds", DEFAULT_TTL))
 
-    # ตรวจก่อนสร้าง 2 ชั้น
-    #   ชั้น 1: ต้องมีทั้งชื่อด่านและ id ผู้เล่น
     if not challenge_id or not user_id:
         return jsonify({"error": "ต้องส่ง challenge_id และ user_id มาด้วย"}), 400
-    #   ชั้น 2: ชื่อด่านต้องอยู่ใน whitelist ไม่งั้นจะได้ห้องเปล่าที่ไม่มีเว็บ เปลืองเครื่องฟรีๆ
-    #   (Platform ก็เช็กชื่อด่านไปแล้วชั้นหนึ่ง กันซ้อนกันหลายชั้น = defense in depth)
+    # ชื่อด่านต้องอยู่ใน whitelist (กันสร้างห้องเปล่าที่ไม่มีเว็บ เปลืองเครื่อง)
     if challenge_id not in _allowed_challenges():
         return jsonify({
             "error": f"ไม่รู้จัก challenge '{challenge_id}'",
             "allowed": sorted(_allowed_challenges()),
         }), 400
 
-    # ผ่านแล้ว -> สร้างห้องจริง
-    #   start_lab แปลง error ของ Docker เป็น RuntimeError ไว้แล้ว จึงจับ RuntimeError ตรงนี้
+    # start_lab แปลง error ของ Docker เป็น RuntimeError ไว้แล้ว
     try:
         result = manager.start_lab(challenge_id, user_id, ttl_seconds=ttl)
         log.info("lab created: challenge=%s user=%s container=%s",
@@ -125,17 +89,15 @@ def create_lab():
 @app.route("/labs", methods=["GET"])
 @require_api_key
 def list_labs():
-    """ดูห้องทั้งหมดที่กำลังรัน (ไว้ตรวจดูระบบ)"""
+    """ดูห้องทั้งหมดที่กำลังรัน → เรียก docker_client:list_labs"""
     return jsonify({"labs": manager.list_labs()}), 200
 
 
 @app.route("/labs/<container_id>", methods=["DELETE"])
 @require_api_key
 def delete_lab(container_id):
-    """ลบห้อง (Platform เรียกตอนผู้เล่นกด "หยุด")
-
-    container_id มาจาก URL เช่น DELETE /labs/a1b2c3d4e5f6
-    ตอบ 200 เสมอ: ลบสำเร็จ = stopped, ห้องไม่อยู่แล้ว = already_gone
+    """ลบห้อง (ผู้เล่นกดหยุด) — ตอบ 200 เสมอ (stopped หรือ already_gone)
+    → เรียก docker_client:stop_lab
     """
     result = manager.stop_lab(container_id)
     log.info("lab stopped: container=%s status=%s", container_id, result.get("status"))
@@ -145,10 +107,8 @@ def delete_lab(container_id):
 @app.route("/labs/<container_id>/verify", methods=["POST"])
 @require_api_key
 def verify_flag(container_id):
-    """ตรวจ flag (Platform เรียกตอนผู้เล่นกด "ส่ง flag")
-
-    รับ: {"flag": "FLAG{...}"}   ตอบ: {"correct": true} หรือ {"correct": false}
-    ไฟล์นี้ไม่ได้ตรวจเอง ส่งต่อให้ docker_client.verify_flag เทียบกับป้าย flag ของห้อง
+    """ตรวจ flag — รับ {flag}, ตอบ {correct: true/false}
+    → เรียก docker_client:verify_flag
     """
     data = request.get_json(silent=True) or {}
     submitted = data.get("flag")
@@ -158,12 +118,8 @@ def verify_flag(container_id):
     return jsonify(result), 200
 
 
-# ==========================================================================
-# Build image ใหม่ (ใช้ตอน admin เพิ่มด่านแบบอัปโหลดสคริปต์)
-#   - build ทีละงานเท่านั้น (มี lock) กันชนกัน
-#   - รันใน background thread แล้วให้ frontend ถามสถานะเป็นระยะที่ /build/<id>
-#   - สำเร็จแล้ว reload docker_client เพื่อให้เห็นด่าน/port ใหม่ (ไม่ต้อง restart)
-# ==========================================================================
+# ---------- Build image ใหม่ (ตอน admin เพิ่มด่านแบบอัปโหลด) ----------
+# build ทีละงาน (มี lock), รันใน background thread, frontend ถามสถานะที่ /build/<id>
 BUILDS = {}                      # build_id -> {status, log, started, finished}
 _build_lock = threading.Lock()
 
@@ -178,8 +134,7 @@ def _run_build(build_id: str):
 
     try:
         manager.build_image(on_log=on_log)
-        # build สำเร็จ -> โหลด config ด่านใหม่เข้ามา (ports/profiles/whitelist)
-        _reload_challenge_config()
+        _reload_challenge_config()       # สำเร็จ -> เห็นด่าน/port ใหม่โดยไม่ต้อง restart
         job["status"] = "success"
         log.info("build %s: success", build_id)
     except Exception as e:
@@ -192,7 +147,7 @@ def _run_build(build_id: str):
 
 
 def _reload_challenge_config():
-    """reload docker_client -> เห็นด่าน/port ที่เพิ่งต่อสายเข้ามาโดยไม่ต้อง restart"""
+    """reload docker_client ให้เห็นด่าน/port ที่เพิ่งต่อสายเข้ามา โดยไม่ต้อง restart"""
     global manager
     importlib.reload(dc)
     manager = dc.LabManager()
@@ -202,7 +157,7 @@ def _reload_challenge_config():
 @app.route("/build", methods=["POST"])
 @require_api_key
 def start_build():
-    # build ทีละงาน: ถ้ามีงานอยู่แล้ว ปฏิเสธ
+    """เริ่ม build image ใหม่แบบ background (มีงานอยู่แล้วตอบ 409) → เรียก docker_client:build_image"""
     if not _build_lock.acquire(blocking=False):
         return jsonify({"error": "มีงาน build กำลังทำอยู่ — รอให้เสร็จก่อน"}), 409
 
@@ -219,7 +174,7 @@ def start_build():
 @app.route("/reload", methods=["POST"])
 @require_api_key
 def reload_config():
-    """reload รายชื่อด่านจาก docker_client (เรียกหลังลบด่าน — ให้เห็น port ที่คืนมา)"""
+    """reload รายชื่อด่าน (เรียกหลังลบด่าน ให้เห็น port ที่คืนมา)"""
     _reload_challenge_config()
     return jsonify({
         "status": "reloaded",
@@ -230,6 +185,7 @@ def reload_config():
 @app.route("/build/<build_id>", methods=["GET"])
 @require_api_key
 def build_status(build_id):
+    """ดูสถานะ build + log ท้ายๆ (frontend ถามเป็นระยะ)"""
     job = BUILDS.get(build_id)
     if not job:
         return jsonify({"error": "ไม่พบงาน build นี้"}), 404
@@ -237,18 +193,15 @@ def build_status(build_id):
         "build_id": build_id,
         "status": job["status"],
         "error": job["error"],
-        "log_tail": job["log"][-40:],     # ส่งแค่ 40 บรรทัดท้ายให้ frontend
+        "log_tail": job["log"][-40:],
     }), 200
 
 
-# ==========================================================================
-# ภารโรง (reaper): เก็บห้องที่หมดเวลาหรือพังทุก 60 วินาที
-#
-# หลักการ: รันเป็น thread แยก ทำงานคู่กับการรับคำสั่งไปพร้อมกัน
-#   วนไม่รู้จบ: เก็บกวาด -> นอน 60 วินาที -> เก็บกวาด -> ...
-#   ถ้ารอบไหนพัง แค่บันทึก log แล้ววนต่อ ภารโรงไม่ตาย
-# ==========================================================================
+# ---------- ภารโรง (reaper): เก็บห้องหมดเวลา/พัง ทุก 60 วินาที ----------
 def _reaper_loop():
+    """วนไม่รู้จบ: เก็บกวาด → นอน 60 วิ → เก็บกวาด (รอบไหนพังก็ log แล้ววนต่อ)
+    → เรียก docker_client:reap_expired
+    """
     while True:
         try:
             result = manager.reap_expired()
@@ -261,14 +214,12 @@ def _reaper_loop():
 
 
 def start_reaper():
-    # daemon=True = ถ้าโปรแกรมหลักปิด thread นี้ปิดตามไปด้วย ไม่ค้าง
+    """เปิดภารโรงเป็น thread เบื้องหลัง (daemon=True = ปิดตามโปรแกรมหลัก)"""
     t = threading.Thread(target=_reaper_loop, daemon=True)
     t.start()
     log.info("background reaper started (checks every 60s)")
 
 
-# จุดเริ่มโปรแกรม (ตอนรัน python api.py)
-#   เปิดภารโรงก่อน แล้วค่อยเปิดประตูรับคำสั่งที่พอร์ต 8000
 if __name__ == "__main__":
     log.info("Lab Manager starting on port 8000")
     start_reaper()

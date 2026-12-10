@@ -1,15 +1,5 @@
-"""
-challenges_admin.py — จัดการคลังด่าน (admin เท่านั้น)
-
-  - list_admin()     : admin — คืนด่านทั้งหมด + ธง playable (มีโค้ด lab ไหม)
-  - create()         : admin — เพิ่มด่านใหม่
-  - update(cid)      : admin — แก้ด่าน
-  - delete(cid)      : admin — ลบด่าน
-  - set_cover(cid)   : admin — ตั้ง/ลบรูปปกการ์ด (เก็บใน DB ทุกคนเห็นเหมือนกัน)
-  - reorder()        : admin — จัดลำดับด่านใหม่ทั้งหมด (ลาก/กดลูกศรในหน้า admin)
-
-id ของด่านต้องตรงกับชื่อโฟลเดอร์ challenges/<id> และ whitelist ใน lab-manager
-จึงจะเล่นได้จริง (ดู catalog.BUILTIN_PLAYABLE)
+"""challenges_admin.py — จัดการคลังด่าน (admin): list_admin/create/update/delete/set_cover/reorder
+เรียกจาก app.py; id ต้องตรงกับโฟลเดอร์ challenges/<id> และ whitelist ใน lab-manager จึงเล่นได้จริง
 """
 
 import re

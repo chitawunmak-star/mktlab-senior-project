@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
-"""
-challenge_scaffold.py — logic กลางสำหรับ "ต่อสาย/ถอดสาย" ด่านเข้า-ออกระบบ
-
-เดิม logic นี้อยู่ใน new_challenge.py (CLI) อย่างเดียว ตอนนี้ย้ายมาไว้ตรงกลาง
-เพื่อให้ "หน้า admin อัปโหลดสคริปต์" เรียกใช้ logic ตัวเดียวกันได้ (ไม่เขียนซ้ำ)
-
-ต่อสาย 1 ด่าน = เขียนไฟล์ + แก้ 4 จุด (เหมือน new_challenge.py เดิม):
-    1. challenges/<id>/app.py + requirements.txt
-    2. Dockerfile             (marker NEW_CHALLENGE_INSTALL)
-    3. supervisord.conf       (marker NEW_CHALLENGE_PROGRAM)
-    4. lab-manager/docker_client.py (markers NEW_CHALLENGE_PROFILE + NEW_CHALLENGE_WEB_PORT)
-    5. platform-backend/catalog.py  (BUILTIN_PLAYABLE)
-
-ถอดสาย = ย้อนทั้งหมด (ไว้ rollback ตอน build ล้ม) — ไม่แตะ DB และไม่แตะ seed_data
+"""challenge_scaffold.py — ต่อสาย/ถอดสายด่านเข้า-ออกระบบ (เรียกจาก dynamic_challenges.py และ new_challenge.py)
+ต่อสาย 1 ด่าน = เขียนไฟล์ challenges/<id>/ + แทรกที่ marker ใน 4 ไฟล์ (Dockerfile, supervisord.conf,
+docker_client.py: PROFILE+WEB_PORT, catalog.py: BUILTIN_PLAYABLE); ถอดสาย = ย้อนทั้งหมด (ไม่แตะ DB)
 """
 
 import re
@@ -170,11 +159,7 @@ def scaffold_challenge(
     app_code: str | None = None,
     requirements: str | None = None,
 ) -> dict:
-    """
-    ต่อสายด่านใหม่เข้าระบบ (ไม่แตะ DB — ให้ caller จัดการ DB เอง)
-    - app_code ว่าง = ใช้เทมเพลต, มีค่า = ใช้ไฟล์ที่อัปโหลดมา
-    คืน {"port": <port ที่ใช้>}
-    """
+    """ต่อสายด่านใหม่เข้าระบบ (ไม่แตะ DB) — app_code ว่าง=ใช้เทมเพลต, มีค่า=ใช้ไฟล์ที่อัปมา; คืน {"port": ...}"""
     cid = (cid or "").strip().lower()
     if not ID_RE.match(cid):
         raise ScaffoldError("id ใช้ได้เฉพาะ a-z 0-9 และ - (เช่น csrf-demo)")

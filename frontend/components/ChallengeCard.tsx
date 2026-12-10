@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, Lock } from "lucide-react";
+import { Play, Lock, CheckCircle2 } from "lucide-react";
 import { type ChallengeMeta } from "@/lib/api";
 import { resolveChallengeImage } from "@/lib/cardImages";
 
@@ -55,12 +55,19 @@ export default function ChallengeCard({
       }`}
     >
       {/* รูปปกด่านด้านบน */}
-      <div className="w-full h-44 bg-[#1C1A16] overflow-hidden shrink-0">
+      <div className="relative w-full h-44 bg-[#1C1A16] overflow-hidden shrink-0">
         <img
           src={imageSrc}
           alt={challenge.title}
           className="w-full h-full object-cover"
         />
+        {/* ป้าย "ผ่านแล้ว" มุมขวาบน — ขึ้นเมื่อ user คนนี้เคยแก้ด่านนี้สำเร็จ */}
+        {challenge.solved && (
+          <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 bg-[#0B7A72] text-[#F2F4F1] text-[10px] font-bold px-2.5 py-1 rounded-md shadow-md">
+            <CheckCircle2 className="w-3 h-3" />
+            ผ่านแล้ว
+          </span>
+        )}
       </div>
 
       {/* เนื้อหาด้านล่างของการ์ด */}
@@ -98,7 +105,7 @@ export default function ChallengeCard({
               className="inline-flex items-center justify-center gap-1.5 bg-[#0B7A72] hover:bg-[#0B7A72]/90 text-[#F2F4F1] font-bold text-xs px-6 py-2 rounded-lg transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
-              เริ่ม
+              {challenge.solved ? "เล่นอีกครั้ง" : "เริ่ม"}
             </button>
           ) : (
             <div className="inline-flex items-center justify-center gap-1.5 bg-[#BEBEBE] text-[#31302E] font-bold text-xs px-5 py-2 rounded-lg select-none">

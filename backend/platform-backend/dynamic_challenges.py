@@ -1,16 +1,7 @@
-"""
-dynamic_challenges.py — admin อัปโหลดสคริปต์เพื่อ "เพิ่มด่านแบบ build เข้า image" (admin เท่านั้น)
-
-flow (วิธีที่ 1 — build เข้า image):
-  1. upload()        : รับไฟล์ app.py -> เขียนลง challenges/<id>/ + ต่อสาย 4 ไฟล์
-                       -> เพิ่มแถว DB (available=false) -> สั่ง Lab Manager build -> คืน build_id
-  2. build_status()  : frontend ถามสถานะ build เป็นระยะ (proxy ไป Lab Manager)
-  3. activate()      : build สำเร็จ -> เปิดให้เล่น (available=true)
-  4. rollback()      : build ล้ม -> ถอดสาย + ลบแถว DB (ระบบกลับมาสะอาด)
-
-*** หมายเหตุความปลอดภัย: ตามที่ทีมตกลง — อนุญาตให้ admin อัปโค้ดที่รันได้จริง
-    โค้ดยังรันใน Docker container (แยกต่อผู้เล่น) เหมือนแลบปกติ แต่ "ไม่" ได้ review
-    ก่อนรัน เขียน scope ข้อนี้ลงเล่มได้ ***
+"""dynamic_challenges.py — admin เพิ่มด่านแบบ build เข้า image (เรียกจาก app.py)
+flow: upload (เขียนไฟล์ + ต่อสาย + เพิ่ม DB available=false + สั่ง build) → build_status → activate (เปิดเล่น) / rollback (ถอด)
+หมายเหตุความปลอดภัย: ตามที่ทีมตกลง โค้ดที่ admin อัปไม่ได้ review ก่อนรัน (แต่รันใน container แยกต่อผู้เล่น)
+งานต่อสายจริงอยู่ที่ challenge_scaffold.py
 """
 
 import os
@@ -78,7 +69,7 @@ def upload():
 
     # ---- 1) ต่อสายเข้าระบบ (เขียนไฟล์ + wire) ----
     try:
-        res = scaffold.scaffold_challenge( //ขียน app.py ลง backend/challenges/<id>/
+        res = scaffold.scaffold_challenge(
             cid, port=port, title=title, category=category,
             app_code=app_code, requirements=requirements,
         )
@@ -129,13 +120,7 @@ def activate(cid):
 
 
 def delete_full(cid):
-    """
-    DELETE /admin/challenges/<id> — ลบด่านแบบครบ (เหมือน remove_challenge.py)
-      - ถอดสาย: ลบโฟลเดอร์ + เอา port/profile/supervisord/Dockerfile ออก -> คืน port
-      - ลบแถวใน DB
-      - reload Lab Manager ให้เห็น port ที่คืนมา (best-effort)
-    ปลอดภัยถ้าด่านไม่มีไฟล์ scaffold อยู่แล้ว (unscaffold รันซ้ำได้)
-    """
+    """DELETE /admin/challenges/<id> — ลบครบ: ถอดสาย (คืน port) + ลบ DB + reload Lab Manager → challenge_scaffold:unscaffold_challenge"""
     cid = (cid or "").strip().lower()
     try:
         if scaffold.ID_RE.match(cid):

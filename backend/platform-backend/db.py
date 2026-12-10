@@ -1,9 +1,5 @@
-"""
-db.py — การเชื่อมต่อ MySQL (ใช้ร่วมกันทุกส่วนของ Platform backend)
-
-ใช้ connection pool เพื่อไม่ต้องเปิด/ปิด connection ใหม่ทุก request
-(เร็วกว่า + ไม่เปลือง resource) และดึงค่าเชื่อมต่อจาก environment variable
-ไม่ hardcode รหัสผ่านในโค้ด
+"""db.py — การเชื่อมต่อ MySQL ใช้ร่วมกันทุกส่วนของ Platform
+ใช้ connection pool (ไม่เปิด/ปิดใหม่ทุก request) อ่านค่าเชื่อมต่อจาก env ไม่ hardcode รหัสผ่าน
 """
 
 import os

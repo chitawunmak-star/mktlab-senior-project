@@ -1,14 +1,5 @@
-"""
-dashboard.py — ข้อมูลสรุปสำหรับหน้า Dashboard (ต้อง login)
-
-รวมทุกอย่างที่หน้า dashboard ต้องใช้ไว้ใน endpoint เดียว (GET /dashboard):
-  - ชื่อ user
-  - จำนวนด่านที่ผ่าน
-  - จำนวนหมวดที่เคลียร์ครบ / หมวดทั้งหมด
-  - วันที่ใช้งานล่าสุด + streak (เล่นต่อเนื่องกี่วัน)
-  - รายการ challenge ล่าสุดที่เล่น (คลังด่าน)
-
-คำนวณจากข้อมูลจริงในตาราง challenge_solves + แคตตาล็อก (catalog.py)
+"""dashboard.py — ข้อมูลสรุปหน้า Dashboard (GET /dashboard, ต้อง login)
+รวมด่านที่ผ่าน/หมวดที่เคลียร์/streak/แต้ม/ด่านล่าสุด คำนวณจากตาราง challenge_solves + catalog.py
 """
 
 import datetime
@@ -21,10 +12,7 @@ import catalog
 
 
 def _compute_streak(solve_dates: set) -> int:
-    """
-    นับ 'เล่นต่อเนื่องกี่วัน' จากชุดวันที่ที่เคยแก้โจทย์สำเร็จ
-    นับถอยหลังจากวันนี้ (หรือเมื่อวาน) ว่ามีกิจกรรมติดกันกี่วัน
-    """
+    """นับ streak (เล่นต่อเนื่องกี่วัน) นับถอยหลังจากวันนี้หรือเมื่อวาน"""
     if not solve_dates:
         return 0
     today = datetime.date.today()

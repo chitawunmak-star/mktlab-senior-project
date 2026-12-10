@@ -1,20 +1,7 @@
-"""
-Challenge: Stored XSS (ความยาก: Medium)
-ช่องโหว่: Stored XSS ในเว็บบอร์ด (guestbook)
-          comment ที่ผู้ใช้โพสต์ ถูกเก็บไว้แล้ว render กลับมา "โดยไม่ sanitize"
-          -> ฝัง <script> ได้ และจะทำงานในเบราว์เซอร์ของทุกคนที่เปิดหน้านี้
-
-จุดประสงค์ทางการศึกษา:
-  ผู้เรียนต้องโพสต์ comment ที่มี payload ขโมย cookie ของ "แอดมิน"
-  มี admin bot จำลองที่เข้ามาดูบอร์ดเป็นระยะ (ทุก ~8 วิ) โดยแอดมินถือ
-  cookie ลับที่มี flag อยู่ เมื่อ payload ของผู้เรียนทำงานในบริบทของแอดมิน
-  cookie (= flag) จะถูกส่งไปที่ "ตัวเก็บข้อมูลของผู้โจมตี" (/stolen) ให้ผู้เรียนไปอ่าน
-
-หมายเหตุด้านความปลอดภัยของตัวแล็บเอง (ไม่ใช่ช่องโหว่ที่ต้องการให้เจาะ):
-  - รันด้วย non-root user (กำหนดใน Dockerfile)
-  - เก็บ comment ในหน่วยความจำเท่านั้น (reset ทุกครั้งที่ container start)
-  - FLAG มาจาก environment variable (สุ่มต่อ instance ได้ รองรับ multi-tenant)
-  - admin bot เป็น "การจำลอง" ภายใน process เดียวกัน ไม่เปิดเน็ตออกนอก container
+"""Challenge: Stored XSS (Medium) — comment ในเว็บบอร์ดถูก render กลับมาโดยไม่ sanitize -> ฝัง <script> ได้
+โจทย์: โพสต์ comment ที่ขโมย cookie ของ admin bot (จำลอง เข้ามาดูทุก ~8 วิ, ถือ cookie ที่มี flag);
+payload ที่ทำงานในบริบท admin จะส่ง cookie ไป /stolen ให้ผู้เรียนอ่าน
+ตัวแล็บเอง: รัน non-root, เก็บ comment ในหน่วยความจำ, FLAG มาจาก env, admin bot จำลองในโปรเซสเดียว
 """
 
 import os
@@ -39,14 +26,8 @@ _triggered = set()     # index ของ comment ที่ทำให้ bot �
 _lock = threading.Lock()
 
 
-# ==========================================================================
-# Admin bot — จำลอง "แอดมินเปิดดูบอร์ด" เป็นระยะ
-#
-# แทนที่จะรัน headless browser จริง (หนักเกินไปสำหรับ lab) เราจำลองพฤติกรรม
-# สำคัญ: ถ้ามี comment ที่ (1) ฝัง <script> และ (2) พยายามอ่าน document.cookie
-# = payload ขโมย cookie สำเร็จ -> cookie ของแอดมิน (ซึ่งมี flag) จะถูกส่งออกไป
-# ที่ตัวเก็บข้อมูล (STOLEN) ให้ผู้เรียนไปอ่าน
-# ==========================================================================
+# Admin bot — จำลอง "แอดมินเปิดดูบอร์ด" เป็นระยะ (ไม่รัน headless browser จริง)
+# ถ้า comment มีทั้ง <script> และอ่าน document.cookie = ขโมยสำเร็จ -> cookie (มี flag) ถูกส่งไป STOLEN
 def admin_bot():
     while True:
         time.sleep(8)

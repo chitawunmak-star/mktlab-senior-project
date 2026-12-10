@@ -1,10 +1,5 @@
-"""
-prelab.py — คำถามก่อนเข้า Lab (pre-lab gate)
-
-  - get_question(cid) : สุ่มคำถาม 1 ข้อของด่านนั้น (ไม่ส่งเฉลย)
-  - verify(cid)       : ตรวจคำตอบที่ผู้เล่นส่งมา (เทียบเฉลยที่ server)
-
-ถ้าด่านไม่มีคำถาม -> คืน {"question": null} = frontend ข้าม gate เข้า lab เลย
+"""prelab.py — คำถามก่อนเข้า Lab: get_question (สุ่ม 1 ข้อ ไม่ส่งเฉลย) + verify (ตรวจที่ server)
+ด่านไม่มีคำถาม -> คืน question:null = frontend ข้าม gate; คำถามอยู่ที่ prelab_questions.py; เรียกจาก app.py
 """
 
 import random
@@ -16,11 +11,7 @@ import prelab_questions as bank
 
 
 def _public(q: dict) -> dict:
-    """
-    ตัดเฉลยออก เหลือเฉพาะสิ่งที่ frontend ต้องใช้แสดง
-    ตัวเลือก (choice) จะถูกสลับตำแหน่งทุกครั้ง โดยแต่ละตัวพก 'key' = index เดิม
-    ไว้ -> ผู้เล่นส่ง key กลับมา server เทียบ key กับเฉลย (ตำแหน่งสลับได้ แต่ตรวจถูก)
-    """
+    """ตัดเฉลยออก เหลือเฉพาะที่ frontend ใช้แสดง; ตัวเลือกถูกสลับตำแหน่ง โดยแต่ละตัวพก key=index เดิมไว้ตรวจ"""
     out = {"id": q["id"], "type": q["type"], "prompt": q["prompt"]}
     if q["type"] == "choice":
         opts = [{"key": i, "text": t} for i, t in enumerate(q.get("choices", []))]
